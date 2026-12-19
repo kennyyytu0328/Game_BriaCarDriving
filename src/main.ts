@@ -36,26 +36,47 @@ function initGame(): void {
   renderer.toneMapping = THREE.ACESFilmicToneMapping;
   renderer.toneMappingExposure = 1.08;
 
-  // 2. Scene & Bei-Yi Mountain Mist Atmosphere (per AGENTS.md)
+  // 2. Scene, Sunlit Mountain Sky & Authentic Bei-Yi Mountain Mist
   const scene = new THREE.Scene();
-  const fogColor = 0x8a9ba8;
+  const fogColor = 0x9ab0bf;
   scene.background = new THREE.Color(fogColor);
-  scene.fog = new THREE.FogExp2(fogColor, 0.008);
+  scene.fog = new THREE.FogExp2(fogColor, 0.0052);
 
-  // Dawn/Misty Mountain Lighting
-  const ambientLight = new THREE.AmbientLight(0xb8c8d4, 0.45);
+  // Subtle gradient sky dome (bright blue mountain sky fading into misty horizon clouds)
+  const skyCanvas = document.createElement('canvas');
+  skyCanvas.width = 4;
+  skyCanvas.height = 256;
+  const skyCtx = skyCanvas.getContext('2d')!;
+  const skyGrad = skyCtx.createLinearGradient(0, 0, 0, 256);
+  skyGrad.addColorStop(0.0, '#2c76b8');
+  skyGrad.addColorStop(0.32, '#6ca9d9');
+  skyGrad.addColorStop(0.54, '#bdd0dd');
+  skyGrad.addColorStop(0.65, '#9ab0bf');
+  skyGrad.addColorStop(1.0, '#7c92a1');
+  skyCtx.fillStyle = skyGrad;
+  skyCtx.fillRect(0, 0, 4, 256);
+  const skyTex = new THREE.CanvasTexture(skyCanvas);
+  skyTex.colorSpace = THREE.SRGBColorSpace;
+  const skyDome = new THREE.Mesh(
+    new THREE.SphereGeometry(360, 20, 14),
+    new THREE.MeshBasicMaterial({ map: skyTex, side: THREE.BackSide, fog: false, depthWrite: false })
+  );
+  scene.add(skyDome);
+
+  // Warm Taiwanese Mountain Sun + Forest Bounce Lighting
+  const ambientLight = new THREE.AmbientLight(0xc4d4dc, 0.42);
   scene.add(ambientLight);
 
-  const hemiLight = new THREE.HemisphereLight(0xd9e8f5, 0x2f4332, 0.72);
+  const hemiLight = new THREE.HemisphereLight(0xdaf0ff, 0x2a4524, 0.85);
   scene.add(hemiLight);
 
-  const sunLight = new THREE.DirectionalLight(0xffe1be, 1.55);
+  const sunLight = new THREE.DirectionalLight(0xfff0d6, 1.75);
   sunLight.position.set(60, 95, 45);
   sunLight.castShadow = true;
   sunLight.shadow.mapSize.set(2048, 2048);
   sunLight.shadow.camera.near = 10;
   sunLight.shadow.camera.far = 220;
-  const shadowExtent = 48;
+  const shadowExtent = 54;
   sunLight.shadow.camera.left = -shadowExtent;
   sunLight.shadow.camera.right = shadowExtent;
   sunLight.shadow.camera.top = shadowExtent;
@@ -64,12 +85,13 @@ function initGame(): void {
   scene.add(sunLight);
   scene.add(sunLight.target);
 
-  // 3. Track, Terrain, Roadside Props & Vegetation
+  // 3. Track, Terrain, Roadside Props & Lush Subtropical Forest
   const track = createTrackData();
+  const terrain = buildMountainTerrain(track);
   scene.add(buildTrackMeshes(track));
-  scene.add(buildMountainTerrain(track));
+  scene.add(terrain.mesh);
   scene.add(buildRoadsideProps(track));
-  scene.add(buildMountainVegetation(track));
+  scene.add(buildMountainVegetation(track, terrain));
 
   // 4. Vehicle Physics, Foxtron Bria Model (default white) & Chase Camera
   const carPhysics = new CarPhysics(track);
@@ -144,7 +166,8 @@ function initGame(): void {
     audioEngine.update(carPhysics.state);
     hud.update(dt, carPhysics.state, track);
 
-    // Keep directional shadow frustum centered on player car
+    // Keep directional shadow frustum & sky dome centered on player car
+    skyDome.position.copy(carPhysics.state.position);
     sunLight.position.copy(carPhysics.state.position).add(sunOffset);
     sunLight.target.position.copy(carPhysics.state.position);
     sunLight.target.updateMatrixWorld();

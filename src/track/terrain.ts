@@ -1,6 +1,15 @@
 import * as THREE from 'three';
 import { ROAD_HALF_WIDTH, TrackData } from './trackData';
 
+export interface TerrainData {
+  mesh: THREE.Mesh;
+  minX: number;
+  maxX: number;
+  minZ: number;
+  maxZ: number;
+  getHeightAt: (x: number, z: number) => number;
+}
+
 /**
  * Simple deterministic 2D mountain ridge noise (no external noise lib needed).
  */
@@ -13,12 +22,12 @@ function mountainNoise(x: number, z: number): number {
 
 /**
  * Generates a low-poly Taiwanese mountain terrain conforming smoothly to the
- * Route 9 track elevation profile, keeping a carved roadbed so terrain never clips asphalt.
+ * Route 9 track elevation profile, keeping a carved roadbed so terrain never clips asphalt,
+ * and exports a fast bilinear height sampler so forests & roadside shrubs sit accurately on slopes.
  */
-export function buildMountainTerrain(track: TrackData): THREE.Mesh {
+export function buildMountainTerrain(track: TrackData): TerrainData {
   const { samples } = track;
 
-  // Compute bounding box of track with generous mountain margin
   let minX = Infinity;
   let maxX = -Infinity;
   let minZ = Infinity;
@@ -31,7 +40,7 @@ export function buildMountainTerrain(track: TrackData): THREE.Mesh {
     if (p.z > maxZ) maxZ = p.z;
   }
 
-  const margin = 170;
+  const margin = 175;
   minX -= margin;
   maxX += margin;
   minZ -= margin;
@@ -42,8 +51,8 @@ export function buildMountainTerrain(track: TrackData): THREE.Mesh {
   const centerX = (minX + maxX) * 0.5;
   const centerZ = (minZ + maxZ) * 0.5;
 
-  const segsX = 130;
-  const segsZ = 130;
+  const segsX = 140;
+  const segsZ = 140;
 
   const geo = new THREE.PlaneGeometry(sizeX, sizeZ, segsX, segsZ);
   geo.rotateX(-Math.PI / 2);
@@ -51,13 +60,14 @@ export function buildMountainTerrain(track: TrackData): THREE.Mesh {
 
   const posAttr = geo.attributes.position as THREE.BufferAttribute;
   const colors = new Float32Array(posAttr.count * 3);
+  const heightGrid = new Float32Array(posAttr.count);
 
-  // Stride through track samples for fast terrain carving
   const stride = 2;
-  const cValley = new THREE.Color(0x2d4a36);
-  const cForest = new THREE.Color(0x3b5e3c);
-  const cRock = new THREE.Color(0x5a6266);
-  const cShoulder = new THREE.Color(0x4c5844);
+  const cValley = new THREE.Color(0x284b26);
+  const cForest = new THREE.Color(0x3f6b2e);
+  const cGrass = new THREE.Color(0x5d8536);
+  const cRock = new THREE.Color(0x63696d);
+  const cShoulder = new THREE.Color(0x4f6834);
   const tempColor = new THREE.Color();
 
   for (let v = 0; v < posAttr.count; v++) {
@@ -81,35 +91,34 @@ export function buildMountainTerrain(track: TrackData): THREE.Mesh {
     }
 
     const dist = Math.sqrt(minDistSq);
-    const clearWidth = ROAD_HALF_WIDTH + 2.8;
+    const clearWidth = ROAD_HALF_WIDTH + 2.6;
 
     let y: number;
     if (dist < clearWidth) {
-      // Directly under roadbed: sit 0.9m below road so it never pokes through banked asphalt
-      y = nearestY - 0.9;
+      y = nearestY - 0.85;
       tempColor.copy(cShoulder);
     } else {
-      const blend = THREE.MathUtils.smoothstep(dist, clearWidth, clearWidth + 55);
+      const blend = THREE.MathUtils.smoothstep(dist, clearWidth, clearWidth + 52);
       const hill = mountainNoise(vx, vz);
-      // Add dramatic ridge bias away from the road
-      const ridgeLift = Math.max(0, (dist - 35) * 0.16) * (hill > 0 ? 1.25 : 0.45);
-      const naturalY = nearestY - 1.2 + hill * blend + ridgeLift * blend;
-      // Subtle embankment slope near road edge
-      const shoulderY = nearestY - 0.9 - Math.min(dist - clearWidth, 4) * 0.22;
+      const ridgeLift = Math.max(0, (dist - 32) * 0.17) * (hill > 0 ? 1.25 : 0.45);
+      const naturalY = nearestY - 1.0 + hill * blend + ridgeLift * blend;
+      const shoulderY = nearestY - 0.75 + Math.min(dist - clearWidth, 4) * (hill > 4 ? 0.35 : -0.2);
       y = THREE.MathUtils.lerp(shoulderY, naturalY, blend);
 
-      // Color by elevation / slope feel
-      const elevFactor = THREE.MathUtils.clamp((y - 10) / 70, 0, 1);
-      if (dist < clearWidth + 8) {
-        tempColor.copy(cShoulder).lerp(cRock, Math.min(1, Math.abs(nearestCurv) * 18));
-      } else if (hill > 16) {
-        tempColor.copy(cForest).lerp(cRock, 0.55);
+      const elevFactor = THREE.MathUtils.clamp((y - 10) / 68, 0, 1);
+      if (dist < clearWidth + 7) {
+        // Grassy embankment mixed with occasional rocky road cuts
+        const rockiness = Math.min(0.75, Math.abs(nearestCurv) * 20);
+        tempColor.copy(cGrass).lerp(cRock, rockiness);
+      } else if (hill > 18) {
+        tempColor.copy(cForest).lerp(cRock, 0.35);
       } else {
-        tempColor.copy(cValley).lerp(cForest, elevFactor);
+        tempColor.copy(cValley).lerp(cForest, elevFactor).lerp(cGrass, Math.max(0, (hill + 12) / 60) * 0.35);
       }
     }
 
     posAttr.setY(v, y);
+    heightGrid[v] = y;
     colors[v * 3] = tempColor.r;
     colors[v * 3 + 1] = tempColor.g;
     colors[v * 3 + 2] = tempColor.b;
@@ -120,7 +129,7 @@ export function buildMountainTerrain(track: TrackData): THREE.Mesh {
 
   const mat = new THREE.MeshStandardMaterial({
     vertexColors: true,
-    roughness: 0.96,
+    roughness: 0.95,
     metalness: 0.02,
     flatShading: true,
   });
@@ -128,5 +137,36 @@ export function buildMountainTerrain(track: TrackData): THREE.Mesh {
   const mesh = new THREE.Mesh(geo, mat);
   mesh.receiveShadow = true;
   mesh.name = 'MountainTerrain';
-  return mesh;
+
+  const cols = segsX + 1;
+  const rows = segsZ + 1;
+
+  function getHeightAt(x: number, z: number): number {
+    const u = THREE.MathUtils.clamp((x - minX) / sizeX, 0, 1) * segsX;
+    // After PlaneGeometry.rotateX(-PI/2), row 0 corresponds to minZ and row segsZ to maxZ
+    const v = THREE.MathUtils.clamp((z - minZ) / sizeZ, 0, 1) * segsZ;
+
+    const ix = Math.min(segsX - 1, Math.floor(u));
+    const iz = Math.min(segsZ - 1, Math.floor(v));
+    const fx = u - ix;
+    const fz = v - iz;
+
+    const i00 = iz * cols + ix;
+    const i10 = iz * cols + (ix + 1);
+    const i01 = Math.min(rows - 1, iz + 1) * cols + ix;
+    const i11 = Math.min(rows - 1, iz + 1) * cols + (ix + 1);
+
+    const h0 = THREE.MathUtils.lerp(heightGrid[i00], heightGrid[i10], fx);
+    const h1 = THREE.MathUtils.lerp(heightGrid[i01], heightGrid[i11], fx);
+    return THREE.MathUtils.lerp(h0, h1, fz);
+  }
+
+  return {
+    mesh,
+    minX,
+    maxX,
+    minZ,
+    maxZ,
+    getHeightAt,
+  };
 }
