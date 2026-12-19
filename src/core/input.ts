@@ -5,6 +5,7 @@ export interface InputState {
   handbrake: boolean;
   resetPressed: boolean;
   toggleColorPressed: boolean;
+  cycleBgmPressed: boolean;
 }
 
 export class InputManager {
@@ -18,6 +19,7 @@ export class InputManager {
   };
   private resetQueued = false;
   private toggleColorQueued = false;
+  private cycleBgmQueued = false;
   private steerSmoothed = 0;
 
   public readonly state: InputState = {
@@ -27,6 +29,7 @@ export class InputManager {
     handbrake: false,
     resetPressed: false,
     toggleColorPressed: false,
+    cycleBgmPressed: false,
   };
 
   constructor() {
@@ -52,6 +55,9 @@ export class InputManager {
     }
     if (code === 'KeyC' && !e.repeat) {
       this.toggleColorQueued = true;
+    }
+    if (code === 'KeyM' && !e.repeat) {
+      this.cycleBgmQueued = true;
     }
     this.keys.add(code);
   };
@@ -122,8 +128,10 @@ export class InputManager {
     this.state.handbrake = handbrake;
     this.state.resetPressed = this.resetQueued;
     this.state.toggleColorPressed = this.toggleColorQueued;
+    this.state.cycleBgmPressed = this.cycleBgmQueued;
     this.resetQueued = false;
     this.toggleColorQueued = false;
+    this.cycleBgmQueued = false;
 
     return this.state;
   }

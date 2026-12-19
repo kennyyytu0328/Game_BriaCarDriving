@@ -1,14 +1,14 @@
-import { CarState } from '../vehicle/carPhysics';
+import { CarState, PHYSICS } from '../vehicle/carPhysics';
+import { BgmSynth, BgmTrackId } from './bgm';
 
 /**
- * Procedural Web Audio API synthesizer:
- * - Engine rev pitch & harmonic filter tied to RPM/speed
- * - Bandpass noise tire screech modulated by drift intensity
- * - Exhaust backfire crackle on high-RPM shift / throttle lift
+ * Unified Web Audio API Sound Engine:
+ * - Procedural Engine rev synth, drift tire screech, and exhaust backfire SFX
+ * - Built-in dynamic Touge BGM synthesizer (Eurobeat / Synthwave / OFF)
  */
 export class AudioEngine {
   private ctx: AudioContext | null = null;
-  private masterGain: GainNode | null = null;
+  private sfxGain: GainNode | null = null;
 
   private engineOsc1: OscillatorNode | null = null;
   private engineOsc2: OscillatorNode | null = null;
@@ -19,11 +19,13 @@ export class AudioEngine {
   private screechGain: GainNode | null = null;
 
   private noiseBuffer: AudioBuffer | null = null;
-  private muted = false;
+  private sfxMuted = false;
   private started = false;
 
+  public readonly bgm = new BgmSynth();
+
   public isMuted(): boolean {
-    return this.muted;
+    return this.sfxMuted;
   }
 
   public unlock(): void {
@@ -34,16 +36,24 @@ export class AudioEngine {
       return;
     }
 
-    const AudioCtx = window.AudioContext || (window as unknown as { webkitAudioContext: typeof AudioContext }).webkitAudioContext;
+    const AudioCtx =
+      window.AudioContext ||
+      (window as unknown as { webkitAudioContext: typeof AudioContext }).webkitAudioContext;
     if (!AudioCtx) return;
 
     const ctx = new AudioCtx();
     this.ctx = ctx;
 
+    // Master output limiter/gain
     const master = ctx.createGain();
-    master.gain.value = this.muted ? 0 : 0.28;
+    master.gain.value = 0.72;
     master.connect(ctx.destination);
-    this.masterGain = master;
+
+    // Dedicated SFX bus (balanced cleanly against BGM)
+    const sfxBus = ctx.createGain();
+    sfxBus.gain.value = this.sfxMuted ? 0 : 0.24;
+    sfxBus.connect(master);
+    this.sfxGain = sfxBus;
 
     // 1. Engine Synth (sawtooth + sub triangle -> lowpass filter)
     const osc1 = ctx.createOscillator();
@@ -60,12 +70,12 @@ export class AudioEngine {
     filter.Q.value = 3.2;
 
     const engGain = ctx.createGain();
-    engGain.gain.value = 0.22;
+    engGain.gain.value = 0.18;
 
     osc1.connect(filter);
     osc2.connect(filter);
     filter.connect(engGain);
-    engGain.connect(master);
+    engGain.connect(sfxBus);
 
     osc1.start();
     osc2.start();
@@ -75,7 +85,7 @@ export class AudioEngine {
     this.engineFilter = filter;
     this.engineGain = engGain;
 
-    // 2. Shared White Noise Buffer for tire screech & backfires
+    // 2. Shared White Noise Buffer for tire screech, backfires & BGM drums
     const bufferSize = ctx.sampleRate * 2;
     const buffer = ctx.createBuffer(1, bufferSize, ctx.sampleRate);
     const data = buffer.getChannelData(0);
@@ -99,25 +109,33 @@ export class AudioEngine {
 
     screechSource.connect(screechFilter);
     screechFilter.connect(screechGain);
-    screechGain.connect(master);
+    screechGain.connect(sfxBus);
     screechSource.start();
 
     this.screechFilter = screechFilter;
     this.screechGain = screechGain;
 
+    // 3. Initialize procedural Touge BGM synthesizer on master bus
+    this.bgm.init(ctx, master, buffer);
+
     this.started = true;
   }
 
   public setMuted(mute: boolean): void {
-    this.muted = mute;
-    if (this.masterGain && this.ctx) {
-      this.masterGain.gain.setTargetAtTime(mute ? 0 : 0.28, this.ctx.currentTime, 0.04);
+    this.sfxMuted = mute;
+    if (this.sfxGain && this.ctx) {
+      this.sfxGain.gain.setTargetAtTime(mute ? 0 : 0.24, this.ctx.currentTime, 0.04);
     }
   }
 
   public toggleMute(): boolean {
-    this.setMuted(!this.muted);
-    return this.muted;
+    this.setMuted(!this.sfxMuted);
+    return this.sfxMuted;
+  }
+
+  public cycleBgmTrack(): BgmTrackId {
+    this.unlock();
+    return this.bgm.cycleTrack();
   }
 
   public update(state: CarState): void {
@@ -129,10 +147,10 @@ export class AudioEngine {
     this.engineOsc1?.frequency.setTargetAtTime(baseFreq, now, 0.04);
     this.engineOsc2?.frequency.setTargetAtTime(baseFreq * 0.5, now, 0.04);
     this.engineFilter?.frequency.setTargetAtTime(220 + state.rpm * 1250, now, 0.05);
-    this.engineGain?.gain.setTargetAtTime(0.18 + state.rpm * 0.22, now, 0.06);
+    this.engineGain?.gain.setTargetAtTime(0.15 + state.rpm * 0.20, now, 0.06);
 
     // Tire screech modulation
-    const targetScreech = state.isDrifting ? state.driftIntensity * 0.26 : 0;
+    const targetScreech = state.isDrifting ? state.driftIntensity * 0.28 : 0;
     this.screechGain?.gain.setTargetAtTime(targetScreech, now, 0.05);
     if (state.isDrifting) {
       const pitchMod = 1250 + state.driftIntensity * 520 + Math.min(state.speedAbs * 10, 300);
@@ -140,13 +158,17 @@ export class AudioEngine {
     }
 
     // Exhaust backfire pop
-    if (state.backfireTriggered && !this.muted) {
+    if (state.backfireTriggered && !this.sfxMuted) {
       this.playBackfire();
     }
+
+    // Feed driving energy into BGM filter & dynamic groove
+    const speedNorm = Math.min(1, state.speedAbs / PHYSICS.MAX_SPEED);
+    this.bgm.setDrivingEnergy(speedNorm, state.isDrifting);
   }
 
   private playBackfire(): void {
-    if (!this.ctx || !this.noiseBuffer || !this.masterGain) return;
+    if (!this.ctx || !this.noiseBuffer || !this.sfxGain) return;
     const now = this.ctx.currentTime;
 
     const src = this.ctx.createBufferSource();
@@ -158,12 +180,12 @@ export class AudioEngine {
     filter.frequency.exponentialRampToValueAtTime(110, now + 0.14);
 
     const gain = this.ctx.createGain();
-    gain.gain.setValueAtTime(0.45, now);
+    gain.gain.setValueAtTime(0.42, now);
     gain.gain.exponentialRampToValueAtTime(0.001, now + 0.15);
 
     src.connect(filter);
     filter.connect(gain);
-    gain.connect(this.masterGain);
+    gain.connect(this.sfxGain);
 
     src.start(now);
     src.stop(now + 0.16);

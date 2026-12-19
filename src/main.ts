@@ -113,12 +113,26 @@ function initGame(): void {
   window.addEventListener('pointerdown', unlockAudio, { once: true });
 
   // UI action buttons
+  const bgmBtn = document.getElementById('btn-bgm') as HTMLButtonElement | null;
+  const syncBgmButton = () => {
+    if (bgmBtn) {
+      bgmBtn.textContent = `BGM: ${audioEngine.bgm.getTrackLabel()} (M)`;
+    }
+  };
+  if (bgmBtn) {
+    bgmBtn.addEventListener('click', () => {
+      audioEngine.cycleBgmTrack();
+      syncBgmButton();
+      hud.showToast(`BGM：${audioEngine.bgm.getTrackLabel()}`, 1.4);
+    });
+  }
+
   const audioBtn = document.getElementById('btn-audio') as HTMLButtonElement | null;
   if (audioBtn) {
     audioBtn.addEventListener('click', () => {
       audioEngine.unlock();
       const muted = audioEngine.toggleMute();
-      audioBtn.textContent = muted ? 'Sound: OFF' : 'Sound: ON';
+      audioBtn.textContent = muted ? 'SFX: OFF' : 'SFX: ON';
     });
   }
 
@@ -158,6 +172,12 @@ function initGame(): void {
     if (input.toggleColorPressed) {
       const paintLabel = carVisual.togglePaintColor();
       hud.showToast(`FOXTRON BRIA 塗裝：${paintLabel}`, 1.4);
+    }
+
+    if (input.cycleBgmPressed) {
+      audioEngine.cycleBgmTrack();
+      syncBgmButton();
+      hud.showToast(`BGM：${audioEngine.bgm.getTrackLabel()}`, 1.4);
     }
 
     carPhysics.update(dt, input, track);
