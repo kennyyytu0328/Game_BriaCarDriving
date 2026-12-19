@@ -1,0 +1,389 @@
+import * as THREE from 'three';
+import { InputState } from '../core/input';
+import { ClosestTrackResult, ROAD_HALF_WIDTH, TrackData } from '../track/trackData';
+
+/**
+ * Technical Physics Constants (per AGENTS.md)
+ * Forward in car local space = -Z, Y-up.
+ */
+export const PHYSICS = {
+  MAX_SPEED: 35.0, // ~126 km/h
+  MAX_REVERSE: 10.0,
+  ACCELERATION: 5.5, // m/s^2
+  LAUNCH_BOOST: 3.0, // extra low-end torque at low speeds
+  BRAKE_FORCE: 12.0, // m/s^2
+  COAST_DRAG: 1.4,
+  AERO_DRAG: 0.0018,
+  DRIFT_MIN_SPEED: 12.0, // m/s
+  DRIFT_MIN_STEER_RAD: 0.25, // rad
+  MAX_STEER_ANGLE: 0.52, // rad (~30 deg)
+  CAR_HALF_WIDTH: 0.95,
+} as const;
+
+export interface CarState {
+  position: THREE.Vector3;
+  velocity: THREE.Vector3;
+  quaternion: THREE.Quaternion;
+  forward: THREE.Vector3;
+  right: THREE.Vector3;
+  up: THREE.Vector3;
+  speed: number; // signed forward speed (m/s)
+  speedAbs: number;
+  steerAngle: number; // visual/physical front wheel angle (rad)
+  slipAngle: number; // drift slip angle (rad)
+  isDrifting: boolean;
+  driftIntensity: number; // 0..1
+  isBraking: boolean;
+  rpm: number; // 0..1 normalized
+  gear: number; // 0 = R, 1..5
+  collisionImpact: number; // 0..1 instantaneous wall hit
+  trackT: number; // 0..1 progress along spline
+  trackSampleIndex: number;
+  lateralOffset: number;
+  backfireTriggered: boolean;
+}
+
+export class CarPhysics {
+  public readonly state: CarState;
+
+  private heading = 0; // yaw in radians (0 => facing -Z)
+  private prevGear = 1;
+  private prevThrottle = 0;
+
+  // Reusable scratch objects (zero GC in update loop)
+  private readonly closest: ClosestTrackResult = {
+    sampleIndex: 0,
+    t: 0,
+    position: new THREE.Vector3(),
+    tangent: new THREE.Vector3(),
+    right: new THREE.Vector3(),
+    normal: new THREE.Vector3(0, 1, 0),
+    lateralOffset: 0,
+    distanceSq: 0,
+    curvature: 0,
+  };
+  private readonly tmpForward = new THREE.Vector3();
+  private readonly tmpRight = new THREE.Vector3();
+  private readonly tmpUp = new THREE.Vector3();
+  private readonly tmpMat = new THREE.Matrix4();
+  private readonly targetQuat = new THREE.Quaternion();
+  private readonly smoothNormal = new THREE.Vector3(0, 1, 0);
+
+  constructor(track: TrackData) {
+    this.state = {
+      position: new THREE.Vector3(),
+      velocity: new THREE.Vector3(),
+      quaternion: new THREE.Quaternion(),
+      forward: new THREE.Vector3(0, 0, -1),
+      right: new THREE.Vector3(1, 0, 0),
+      up: new THREE.Vector3(0, 1, 0),
+      speed: 0,
+      speedAbs: 0,
+      steerAngle: 0,
+      slipAngle: 0,
+      isDrifting: false,
+      driftIntensity: 0,
+      isBraking: false,
+      rpm: 0.15,
+      gear: 1,
+      collisionImpact: 0,
+      trackT: 0,
+      trackSampleIndex: 0,
+      lateralOffset: 0,
+      backfireTriggered: false,
+    };
+
+    this.resetToTrack(track, 0);
+  }
+
+  public resetToTrack(track: TrackData, sampleIndex = 0): void {
+    const s = track.samples[sampleIndex % track.samples.length];
+    this.state.position.copy(s.position).addScaledVector(s.normal, 0.05);
+    this.state.velocity.set(0, 0, 0);
+    this.state.speed = 0;
+    this.state.speedAbs = 0;
+    this.state.steerAngle = 0;
+    this.state.slipAngle = 0;
+    this.state.isDrifting = false;
+    this.state.driftIntensity = 0;
+    this.state.collisionImpact = 0;
+    this.state.trackSampleIndex = sampleIndex;
+    this.state.trackT = s.t;
+    this.state.lateralOffset = 0;
+    this.smoothNormal.copy(s.normal);
+
+    // Align heading so local -Z points along track tangent
+    this.heading = Math.atan2(-s.tangent.x, -s.tangent.z);
+    this.updateOrientation(0);
+  }
+
+  public update(dt: number, input: InputState, track: TrackData): void {
+    const clampedDt = Math.min(dt, 0.05);
+    this.state.collisionImpact = 0;
+    this.state.backfireTriggered = false;
+
+    // 1. Compute car horizontal forward & right basis from heading (forward = -Z)
+    const sinH = Math.sin(this.heading);
+    const cosH = Math.cos(this.heading);
+    this.tmpForward.set(-sinH, 0, -cosH).normalize();
+    this.tmpRight.set(cosH, 0, -sinH).normalize();
+
+    // Project onto current road slope normal
+    this.tmpForward.addScaledVector(
+      this.smoothNormal,
+      -this.tmpForward.dot(this.smoothNormal)
+    );
+    this.tmpForward.normalize();
+    this.tmpRight.crossVectors(this.tmpForward, this.smoothNormal).normalize();
+
+    // Decompose current velocity into forward & lateral components
+    let forwardSpeed = this.state.velocity.dot(this.tmpForward);
+    let lateralSpeed = this.state.velocity.dot(this.tmpRight);
+    const absForward = Math.abs(forwardSpeed);
+
+    // 2. Steering angle (attenuated gently at top speed for stability)
+    const speedNorm = THREE.MathUtils.clamp(absForward / PHYSICS.MAX_SPEED, 0, 1);
+    const speedSteerScale = THREE.MathUtils.lerp(1.0, 0.58, speedNorm);
+    const steerAngle = input.steer * PHYSICS.MAX_STEER_ANGLE * speedSteerScale;
+    this.state.steerAngle = steerAngle;
+
+    // 3. Longitudinal acceleration / braking
+    let accel = 0;
+    let isBraking = false;
+
+    if (input.throttle > 0) {
+      // Low-end torque boost tapering out by 18 m/s
+      const lowEnd = Math.max(0, 1 - absForward / 18) * PHYSICS.LAUNCH_BOOST;
+      accel += input.throttle * (PHYSICS.ACCELERATION + lowEnd);
+    }
+
+    if (input.brake > 0) {
+      if (forwardSpeed > 0.5) {
+        accel -= input.brake * PHYSICS.BRAKE_FORCE;
+        isBraking = true;
+      } else {
+        // Reverse
+        accel -= input.brake * (PHYSICS.ACCELERATION * 0.75);
+      }
+    }
+
+    // Natural rolling & aerodynamic drag
+    if (absForward > 0.05) {
+      const drag = PHYSICS.COAST_DRAG + PHYSICS.AERO_DRAG * forwardSpeed * forwardSpeed;
+      accel -= Math.sign(forwardSpeed) * drag;
+    } else if (input.throttle === 0 && input.brake === 0) {
+      forwardSpeed = 0;
+    }
+
+    // 4. Drift state machine
+    // Triggered via Space (Handbrake) + hard steering above threshold speed
+    const wantsDrift =
+      input.handbrake &&
+      forwardSpeed > PHYSICS.DRIFT_MIN_SPEED &&
+      Math.abs(steerAngle) > PHYSICS.DRIFT_MIN_STEER_RAD;
+
+    const currentSlip =
+      absForward > 1.5 ? Math.atan2(lateralSpeed, absForward) : 0;
+
+    if (wantsDrift) {
+      this.state.isDrifting = true;
+    } else if (this.state.isDrifting) {
+      // Sustain drift smoothly while slip angle & speed stay high, or exit cleanly
+      const sustained =
+        forwardSpeed > 9.0 &&
+        (Math.abs(currentSlip) > 0.14 || (input.handbrake && Math.abs(steerAngle) > 0.15));
+      if (!sustained) {
+        this.state.isDrifting = false;
+      }
+    }
+
+    // Handbrake slows slightly and kicks out the tail
+    if (input.handbrake && forwardSpeed > 1.0) {
+      accel -= this.state.isDrifting ? 2.4 : 6.5;
+      isBraking = true;
+    }
+
+    forwardSpeed += accel * clampedDt;
+    forwardSpeed = THREE.MathUtils.clamp(
+      forwardSpeed,
+      -PHYSICS.MAX_REVERSE,
+      PHYSICS.MAX_SPEED
+    );
+
+    // 5. Yaw rotation & lateral grip (arcade touge drift feel)
+    const dirSign = forwardSpeed >= -0.1 ? 1 : -1;
+    const turnSpeedFactor = THREE.MathUtils.clamp(absForward / 5.5, 0, 1);
+
+    let yawRate = steerAngle * 2.55 * turnSpeedFactor * dirSign;
+    if (this.state.isDrifting) {
+      // Enhanced rotation when initiating drift, counter-steering stabilizes slip
+      yawRate *= 1.32;
+      // Kick lateral velocity outward proportional to steer & speed
+      const driftKick = -steerAngle * forwardSpeed * 1.15;
+      lateralSpeed += driftKick * clampedDt;
+    }
+
+    this.heading += yawRate * clampedDt;
+
+    // Lateral tire friction attenuation during drift vs crisp grip normally
+    const lateralGrip = this.state.isDrifting ? 1.85 : 8.5;
+    lateralSpeed *= Math.exp(-lateralGrip * clampedDt);
+    lateralSpeed = THREE.MathUtils.clamp(lateralSpeed, -16, 16);
+
+    // Recompute world velocity from new heading
+    const newSin = Math.sin(this.heading);
+    const newCos = Math.cos(this.heading);
+    this.tmpForward.set(-newSin, 0, -newCos).normalize();
+    this.tmpForward.addScaledVector(
+      this.smoothNormal,
+      -this.tmpForward.dot(this.smoothNormal)
+    );
+    this.tmpForward.normalize();
+    this.tmpRight.crossVectors(this.tmpForward, this.smoothNormal).normalize();
+
+    this.state.velocity
+      .copy(this.tmpForward)
+      .multiplyScalar(forwardSpeed)
+      .addScaledVector(this.tmpRight, lateralSpeed);
+
+    // 6. Integrate position
+    this.state.position.addScaledVector(this.state.velocity, clampedDt);
+
+    // 7. Snap to Route 9 road surface & enforce guardrail boundaries
+    track.findClosest(this.state.position, this.closest, this.state.trackSampleIndex);
+    this.state.trackSampleIndex = this.closest.sampleIndex;
+    this.state.trackT = this.closest.t;
+
+    const maxLateral = ROAD_HALF_WIDTH - PHYSICS.CAR_HALF_WIDTH;
+    let lat = this.closest.lateralOffset;
+
+    if (Math.abs(lat) > maxLateral) {
+      const side = Math.sign(lat);
+      const penetration = Math.abs(lat) - maxLateral;
+      lat = side * maxLateral;
+
+      // Project velocity against guardrail normal (pointing inward)
+      const outwardSpeed = this.state.velocity.dot(this.closest.right) * side;
+      if (outwardSpeed > 0) {
+        this.state.velocity.addScaledVector(
+          this.closest.right,
+          -side * outwardSpeed * 1.35
+        );
+        // Scrape speed penalty
+        this.state.velocity.multiplyScalar(0.86);
+        this.state.collisionImpact = THREE.MathUtils.clamp(
+          (outwardSpeed + penetration * 4) / 14,
+          0.15,
+          1.0
+        );
+      }
+    }
+
+    this.state.lateralOffset = lat;
+
+    // Snap car position cleanly onto the banked road plane
+    this.state.position
+      .copy(this.closest.position)
+      .addScaledVector(this.closest.right, lat)
+      .addScaledVector(this.closest.normal, 0.04);
+
+    // Smoothly align road surface normal
+    this.smoothNormal.lerp(this.closest.normal, Math.min(1, clampedDt * 10)).normalize();
+
+    // Update final state metrics
+    const finalForwardSpeed = this.state.velocity.dot(this.tmpForward);
+    const finalLatSpeed = this.state.velocity.dot(this.tmpRight);
+
+    this.state.speed = finalForwardSpeed;
+    this.state.speedAbs = Math.abs(finalForwardSpeed);
+    this.state.isBraking = isBraking;
+    this.state.slipAngle =
+      this.state.speedAbs > 1.5
+        ? Math.atan2(finalLatSpeed, Math.max(1.5, Math.abs(finalForwardSpeed)))
+        : 0;
+
+    this.state.driftIntensity = this.state.isDrifting
+      ? THREE.MathUtils.clamp(Math.abs(this.state.slipAngle) / 0.55, 0.2, 1.0)
+      : 0;
+
+    // 8. Automatic 5-speed transmission & RPM calculation
+    this.updateGearAndRpm(input.throttle);
+
+    // 9. Update car orientation quaternion (with subtle body visual slip)
+    this.updateOrientation(this.state.slipAngle * 0.35);
+  }
+
+  private updateGearAndRpm(throttle: number): void {
+    const kmh = this.state.speed * 3.6;
+    let gear = 1;
+    let gearMin = 0;
+    let gearMax = 30;
+
+    if (this.state.speed < -0.5) {
+      gear = 0; // Reverse
+      gearMin = 0;
+      gearMax = 36;
+    } else if (kmh < 28) {
+      gear = 1;
+      gearMin = 0;
+      gearMax = 30;
+    } else if (kmh < 54) {
+      gear = 2;
+      gearMin = 24;
+      gearMax = 58;
+    } else if (kmh < 82) {
+      gear = 3;
+      gearMin = 48;
+      gearMax = 88;
+    } else if (kmh < 108) {
+      gear = 4;
+      gearMin = 74;
+      gearMax = 114;
+    } else {
+      gear = 5;
+      gearMin = 98;
+      gearMax = 135;
+    }
+
+    const absKmh = Math.abs(kmh);
+    const rawRpm = (absKmh - gearMin) / Math.max(1, gearMax - gearMin);
+    this.state.rpm = THREE.MathUtils.clamp(0.16 + rawRpm * 0.84, 0.14, 1.0);
+
+    // Trigger exhaust backfire on high-RPM upshift or sudden throttle lift
+    if (
+      (gear > this.prevGear && this.prevGear >= 1 && absKmh > 25) ||
+      (this.prevThrottle > 0.5 && throttle === 0 && this.state.rpm > 0.72)
+    ) {
+      this.state.backfireTriggered = true;
+    }
+
+    this.state.gear = gear;
+    this.prevGear = gear;
+    this.prevThrottle = throttle;
+  }
+
+  private updateOrientation(visualYawOffset: number): void {
+    const yaw = this.heading + visualYawOffset;
+    const sinH = Math.sin(yaw);
+    const cosH = Math.cos(yaw);
+
+    this.tmpForward.set(-sinH, 0, -cosH).normalize();
+    this.tmpUp.copy(this.smoothNormal);
+    this.tmpForward.addScaledVector(this.tmpUp, -this.tmpForward.dot(this.tmpUp)).normalize();
+    this.tmpRight.crossVectors(this.tmpForward, this.tmpUp).normalize();
+    this.tmpUp.crossVectors(this.tmpRight, this.tmpForward).normalize();
+
+    // Basis matrix where local -Z is forward (so +Z column = -tmpForward)
+    this.tmpMat.makeBasis(
+      this.tmpRight,
+      this.tmpUp,
+      this.tmpForward.clone().negate()
+    );
+    this.targetQuat.setFromRotationMatrix(this.tmpMat);
+    this.state.quaternion.copy(this.targetQuat);
+
+    this.state.forward.copy(this.tmpForward);
+    this.state.right.copy(this.tmpRight);
+    this.state.up.copy(this.tmpUp);
+  }
+}
