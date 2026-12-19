@@ -4,12 +4,14 @@ import { BgmSynth, BgmTrackId } from './bgm';
 /**
  * Unified Web Audio API Sound Engine:
  * - Foxtron Bria mode: Procedural Engine rev synth, drift tire screech, and exhaust backfire SFX
- * - GIANT Road Bike mode: Aerodynamic wind rush + authentic carbon-wheel freehub ratchet clicking when coasting!
+ * - GIANT Road Bike mode: Loud, crisp high-engagement carbon-wheel freehub ratchet ("搭搭搭搭" angry-bee buzz
+ *   when coasting), mechanical drivetrain chain tick while pedaling, derailleur gear-shift click, and aero wind rush!
  * - Built-in dynamic Touge BGM synthesizer (Eurobeat / Synthwave / OFF)
  */
 export class AudioEngine {
   private ctx: AudioContext | null = null;
   private sfxGain: GainNode | null = null;
+  private bikeHubGain: GainNode | null = null;
 
   private engineOsc1: OscillatorNode | null = null;
   private engineOsc2: OscillatorNode | null = null;
@@ -25,7 +27,10 @@ export class AudioEngine {
   private noiseBuffer: AudioBuffer | null = null;
   private sfxMuted = false;
   private started = false;
+
   private freehubTimer = 0;
+  private chainTickTimer = 0;
+  private prevBikeGear = 1;
 
   public readonly bgm = new BgmSynth();
 
@@ -58,6 +63,12 @@ export class AudioEngine {
     sfxBus.connect(master);
     this.sfxGain = sfxBus;
 
+    // Dedicated high-clarity mechanical bike hub & drivetrain bus (cuts cleanly above BGM!)
+    const hubBus = ctx.createGain();
+    hubBus.gain.value = this.sfxMuted ? 0 : 0.78;
+    hubBus.connect(master);
+    this.bikeHubGain = hubBus;
+
     // 1. Car Engine Synth (sawtooth + sub triangle -> lowpass filter)
     const osc1 = ctx.createOscillator();
     osc1.type = 'sawtooth';
@@ -88,7 +99,7 @@ export class AudioEngine {
     this.engineFilter = filter;
     this.engineGain = engGain;
 
-    // 2. Shared White Noise Buffer for tire screech, wind rush, backfires & BGM drums
+    // 2. Shared White Noise Buffer for tire screech, wind rush, freehub clicks, backfires & BGM drums
     const bufferSize = ctx.sampleRate * 2;
     const buffer = ctx.createBuffer(1, bufferSize, ctx.sampleRate);
     const data = buffer.getChannelData(0);
@@ -147,8 +158,10 @@ export class AudioEngine {
 
   public setMuted(mute: boolean): void {
     this.sfxMuted = mute;
-    if (this.sfxGain && this.ctx) {
-      this.sfxGain.gain.setTargetAtTime(mute ? 0 : 0.24, this.ctx.currentTime, 0.04);
+    if (this.ctx) {
+      const now = this.ctx.currentTime;
+      this.sfxGain?.gain.setTargetAtTime(mute ? 0 : 0.24, now, 0.04);
+      this.bikeHubGain?.gain.setTargetAtTime(mute ? 0 : 0.78, now, 0.04);
     }
   }
 
@@ -171,29 +184,48 @@ export class AudioEngine {
       // Silence car engine rumble cleanly on road bike
       this.engineGain?.gain.setTargetAtTime(0, now, 0.05);
 
-      // Cycling wind rush builds smoothly with road speed
       const speedNorm = Math.min(1, state.speedAbs / PHYSICS.BIKE_MAX_SPEED);
-      this.windGain?.gain.setTargetAtTime(speedNorm * 0.28, now, 0.08);
-      this.windFilter?.frequency.setTargetAtTime(320 + speedNorm * 900, now, 0.08);
+      this.windGain?.gain.setTargetAtTime(speedNorm * 0.34, now, 0.08);
+      this.windFilter?.frequency.setTargetAtTime(340 + speedNorm * 950, now, 0.08);
 
-      // Authentic carbon-wheel freehub ratchet clicking (搭搭搭搭) when coasting off-throttle!
-      if (!state.isPedaling && state.speedAbs > 3.0 && !this.sfxMuted) {
-        const clicksPerSec = 10 + speedNorm * 26;
-        this.freehubTimer += dt;
-        const interval = 1 / clicksPerSec;
-        if (this.freehubTimer >= interval) {
+      if (!this.sfxMuted) {
+        // 1. LOUD Iconic High-Engagement Carbon Freehub Ratchet ("搭搭搭搭 / 棘輪花鼓聲") when coasting!
+        if (!state.isPedaling && state.speedAbs > 1.5) {
+          const clicksPerSec = 18 + speedNorm * 38; // 18 -> 56 Hz DT-Swiss style angry-bee buzz!
+          this.freehubTimer += dt;
+          const interval = 1 / clicksPerSec;
+          if (this.freehubTimer >= interval) {
+            this.freehubTimer = this.freehubTimer % interval;
+            this.playFreehubRatchetClick(speedNorm);
+          }
+          this.chainTickTimer = 0;
+        } else if (state.isPedaling && state.speedAbs > 0.6) {
+          // 2. Crisp mechanical chain & cassette gear engagement whir while actively pedaling!
+          const ticksPerSec = 10 + speedNorm * 16;
+          this.chainTickTimer += dt;
+          const interval = 1 / ticksPerSec;
+          if (this.chainTickTimer >= interval) {
+            this.chainTickTimer = this.chainTickTimer % interval;
+            this.playChainGearTick(speedNorm);
+          }
           this.freehubTimer = 0;
-          this.playFreehubClick(speedNorm);
+        } else {
+          this.freehubTimer = 0;
+          this.chainTickTimer = 0;
         }
-      } else {
-        this.freehubTimer = 0;
-      }
 
-      // Subtle slim rear-tire skid hiss when hard-braking/skidding
-      const targetSkid = state.isDrifting ? state.driftIntensity * 0.16 : 0;
+        // 3. Crisp mechanical derailleur shift "喀嗒" click when changing cassette gears!
+        if (state.gear !== this.prevBikeGear && state.gear >= 1 && state.speedAbs > 2) {
+          this.playDerailleurShift();
+        }
+      }
+      this.prevBikeGear = state.gear;
+
+      // Slim rear-tire skid hiss when locking rear brake
+      const targetSkid = state.isDrifting ? state.driftIntensity * 0.22 : 0;
       this.screechGain?.gain.setTargetAtTime(targetSkid, now, 0.05);
       if (state.isDrifting) {
-        this.screechFilter?.frequency.setTargetAtTime(1900 + state.driftIntensity * 600, now, 0.05);
+        this.screechFilter?.frequency.setTargetAtTime(1950 + state.driftIntensity * 620, now, 0.05);
       }
 
       this.bgm.setDrivingEnergy(speedNorm, state.isDrifting);
@@ -224,23 +256,105 @@ export class AudioEngine {
     this.bgm.setDrivingEnergy(speedNorm, state.isDrifting);
   }
 
-  private playFreehubClick(speedNorm: number): void {
-    if (!this.ctx || !this.sfxGain) return;
+  /**
+   * Loud, razor-sharp metallic carbon-wheel freehub pawl click (high-engagement road hub).
+   */
+  private playFreehubRatchetClick(speedNorm: number): void {
+    if (!this.ctx || !this.bikeHubGain || !this.noiseBuffer) return;
+    const now = this.ctx.currentTime;
+
+    // Layer A: Crisp resonant metallic pawl ping (3.6 kHz -> 1.4 kHz)
+    const osc = this.ctx.createOscillator();
+    osc.type = 'sawtooth';
+    osc.frequency.setValueAtTime(3400 + speedNorm * 950, now);
+    osc.frequency.exponentialRampToValueAtTime(1250, now + 0.011);
+
+    const bp = this.ctx.createBiquadFilter();
+    bp.type = 'bandpass';
+    bp.frequency.setValueAtTime(3800 + speedNorm * 800, now);
+    bp.Q.value = 3.2;
+
+    const gain = this.ctx.createGain();
+    gain.gain.setValueAtTime(0.46 + speedNorm * 0.18, now);
+    gain.gain.exponentialRampToValueAtTime(0.001, now + 0.013);
+
+    osc.connect(bp);
+    bp.connect(gain);
+    gain.connect(this.bikeHubGain);
+    osc.start(now);
+    osc.stop(now + 0.015);
+
+    // Layer B: Sharp carbon-rim acoustic transient snap
+    const snap = this.ctx.createBufferSource();
+    snap.buffer = this.noiseBuffer;
+    const hp = this.ctx.createBiquadFilter();
+    hp.type = 'bandpass';
+    hp.frequency.setValueAtTime(5200, now);
+    hp.Q.value = 2.5;
+
+    const sGain = this.ctx.createGain();
+    sGain.gain.setValueAtTime(0.32, now);
+    sGain.gain.exponentialRampToValueAtTime(0.001, now + 0.008);
+
+    snap.connect(hp);
+    hp.connect(sGain);
+    sGain.connect(this.bikeHubGain);
+    snap.start(now);
+    snap.stop(now + 0.01);
+  }
+
+  /**
+   * Audible mechanical road-bike chain & cassette gear roller whir while pedaling.
+   */
+  private playChainGearTick(speedNorm: number): void {
+    if (!this.ctx || !this.bikeHubGain || !this.noiseBuffer) return;
+    const now = this.ctx.currentTime;
+
+    const src = this.ctx.createBufferSource();
+    src.buffer = this.noiseBuffer;
+
+    const filter = this.ctx.createBiquadFilter();
+    filter.type = 'bandpass';
+    filter.frequency.setValueAtTime(2600 + speedNorm * 900, now);
+    filter.Q.value = 4.0;
+
+    const gain = this.ctx.createGain();
+    gain.gain.setValueAtTime(0.20 + speedNorm * 0.12, now);
+    gain.gain.exponentialRampToValueAtTime(0.001, now + 0.014);
+
+    src.connect(filter);
+    filter.connect(gain);
+    gain.connect(this.bikeHubGain);
+    src.start(now);
+    src.stop(now + 0.016);
+  }
+
+  /**
+   * Crisp mechanical road derailleur gear-shift click ("喀嗒") when changing cassette cogs.
+   */
+  private playDerailleurShift(): void {
+    if (!this.ctx || !this.bikeHubGain) return;
     const now = this.ctx.currentTime;
 
     const osc = this.ctx.createOscillator();
-    osc.type = 'triangle';
-    osc.frequency.setValueAtTime(2900 + speedNorm * 650, now);
-    osc.frequency.exponentialRampToValueAtTime(1100, now + 0.014);
+    osc.type = 'square';
+    osc.frequency.setValueAtTime(1650, now);
+    osc.frequency.exponentialRampToValueAtTime(520, now + 0.032);
+
+    const bp = this.ctx.createBiquadFilter();
+    bp.type = 'bandpass';
+    bp.frequency.setValueAtTime(1800, now);
+    bp.Q.value = 2.0;
 
     const gain = this.ctx.createGain();
-    gain.gain.setValueAtTime(0.12, now);
-    gain.gain.exponentialRampToValueAtTime(0.001, now + 0.015);
+    gain.gain.setValueAtTime(0.42, now);
+    gain.gain.exponentialRampToValueAtTime(0.001, now + 0.035);
 
-    osc.connect(gain);
-    gain.connect(this.sfxGain);
+    osc.connect(bp);
+    bp.connect(gain);
+    gain.connect(this.bikeHubGain);
     osc.start(now);
-    osc.stop(now + 0.018);
+    osc.stop(now + 0.038);
   }
 
   private playBackfire(): void {
