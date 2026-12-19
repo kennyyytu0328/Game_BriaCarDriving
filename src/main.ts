@@ -113,6 +113,19 @@ function initGame(): void {
   window.addEventListener('pointerdown', unlockAudio, { once: true });
 
   // UI action buttons
+  const vehicleBtn = document.getElementById('btn-vehicle') as HTMLButtonElement | null;
+  const switchVehicle = () => {
+    const nextType = carVisual.toggleVehicle();
+    carPhysics.setVehicleType(nextType);
+    if (vehicleBtn) {
+      vehicleBtn.textContent = nextType === 'bike' ? '座駕: GIANT 公路車 (V)' : '座駕: Bria (V)';
+    }
+    hud.showToast(`切換座駕：${carVisual.getVehicleLabel()}`, 1.6);
+  };
+  if (vehicleBtn) {
+    vehicleBtn.addEventListener('click', switchVehicle);
+  }
+
   const bgmBtn = document.getElementById('btn-bgm') as HTMLButtonElement | null;
   const syncBgmButton = () => {
     if (bgmBtn) {
@@ -171,7 +184,11 @@ function initGame(): void {
 
     if (input.toggleColorPressed) {
       const paintLabel = carVisual.togglePaintColor();
-      hud.showToast(`FOXTRON BRIA 塗裝：${paintLabel}`, 1.4);
+      hud.showToast(`塗裝切換：${paintLabel}`, 1.4);
+    }
+
+    if (input.toggleVehiclePressed) {
+      switchVehicle();
     }
 
     if (input.cycleBgmPressed) {
@@ -183,7 +200,7 @@ function initGame(): void {
     carPhysics.update(dt, input, track);
     carVisual.update(dt, carPhysics.state);
     cameraRig.update(dt, carPhysics.state);
-    audioEngine.update(carPhysics.state);
+    audioEngine.update(dt, carPhysics.state);
     hud.update(dt, carPhysics.state, track);
 
     // Keep directional shadow frustum & sky dome centered on player car

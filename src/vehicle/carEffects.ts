@@ -1,7 +1,8 @@
 import * as THREE from 'three';
 import { GLTFLoader } from 'three/examples/jsm/loaders/GLTFLoader.js';
+import { BikeRig, createGiantRoadBikeRig } from './bikeModel';
 import { CarModelOptions, CarRig, createFoxtronBriaRig } from './carModel';
-import { CarState } from './carPhysics';
+import { CarState, VehicleType } from './carPhysics';
 
 export const BRIA_COLORS = {
   SAGE_MINT: 0xa7c4b5, // 實車照鼠尾草薄荷綠（預設）
@@ -17,15 +18,20 @@ interface SmokeParticle {
 }
 
 /**
- * Connects `createFoxtronBriaRig()` to `CarPhysics`:
- * - Default white body with `togglePaintColor()` (Key C) to switch to deep green.
- * - Updates `frontLeftSteer` / `frontRightSteer`, spins all 4 wheels, drives `setBrakeIntensity()` on brake or drift.
- * - Reserves `loadBriaGlbOverride(url)` for future `.glb` model drop-in replacement.
+ * Unified Vehicle Visual Controller supporting:
+ * 1. Foxtron Bria (default hero car, with `loadBriaGlbOverride(url)` hook)
+ * 2. GIANT Aero Carbon Road Bike + Animated Pedaling Cyclist
+ *
+ * Press `V` to switch vehicles seamlessly, `C` to switch paint/team livery!
  */
 export class CarVisualController {
   public readonly rig: CarRig;
+  public readonly bikeRig: BikeRig;
 
+  private activeVehicle: VehicleType = 'car';
   private isWhitePaint = false;
+  private isBikeAltTheme = false;
+
   private glbOverrideGroup: THREE.Group | null = null;
   private glbFrontWheels: THREE.Object3D[] = [];
   private glbAllWheels: THREE.Object3D[] = [];
@@ -34,8 +40,9 @@ export class CarVisualController {
     new THREE.Vector3(-0.88, 0.08, 1.34),
     new THREE.Vector3(0.88, 0.08, 1.34),
   ];
+  private readonly bikeRearWheelOffset = new THREE.Vector3(0, 0.06, 0.52);
 
-  // Smoke particle pool (world space)
+  // Smoke / dust particle pool (world space)
   private readonly smokeGroup = new THREE.Group();
   private readonly smokePool: SmokeParticle[] = [];
   private smokeSpawnTimer = 0;
@@ -52,6 +59,7 @@ export class CarVisualController {
   private readonly tmpLook = new THREE.Vector3();
 
   constructor(scene: THREE.Scene, options?: CarModelOptions) {
+    // 1. Hero Foxtron Bria
     this.rig = createFoxtronBriaRig({
       bodyColor: BRIA_COLORS.SAGE_MINT,
       ...options,
@@ -59,7 +67,12 @@ export class CarVisualController {
     this.rig.root.name = 'FoxtronBria';
     scene.add(this.rig.root);
 
-    // Initialize smoke particle pool
+    // 2. GIANT Aero Carbon Road Bike + Cyclist (hidden until switched via Key V)
+    this.bikeRig = createGiantRoadBikeRig();
+    this.bikeRig.root.visible = false;
+    scene.add(this.bikeRig.root);
+
+    // Initialize smoke/dust particle pool
     this.smokeGroup.name = 'TireSmoke';
     scene.add(this.smokeGroup);
     const smokeGeo = new THREE.DodecahedronGeometry(0.28, 0);
@@ -83,7 +96,7 @@ export class CarVisualController {
     }
 
     // Initialize pavement drift skid marks (InstancedMesh)
-    const skidGeo = new THREE.PlaneGeometry(0.28, 0.72);
+    const skidGeo = new THREE.PlaneGeometry(0.26, 0.72);
     skidGeo.rotateX(-Math.PI / 2);
     const skidMat = new THREE.MeshBasicMaterial({
       color: 0x15171a,
@@ -104,20 +117,42 @@ export class CarVisualController {
     scene.add(this.skidMesh);
   }
 
-  /**
-   * Toggle between signature Sage Mint (photo color) and Pearl White (bound to Key C).
-   * Returns the human-readable label of the active paint.
-   */
-  public togglePaintColor(): string {
-    this.isWhitePaint = !this.isWhitePaint;
-    this.rig.setBodyColor(this.isWhitePaint ? BRIA_COLORS.WHITE : BRIA_COLORS.SAGE_MINT);
-    return this.isWhitePaint ? '極光白' : '鼠尾草薄荷綠';
+  public getVehicleType(): VehicleType {
+    return this.activeVehicle;
+  }
+
+  public getVehicleLabel(): string {
+    return this.activeVehicle === 'bike' ? 'GIANT 公路車' : 'Foxtron Bria';
+  }
+
+  public setVehicleType(type: VehicleType): void {
+    this.activeVehicle = type;
+    this.rig.root.visible = type === 'car';
+    this.bikeRig.root.visible = type === 'bike';
+  }
+
+  public toggleVehicle(): VehicleType {
+    const next: VehicleType = this.activeVehicle === 'car' ? 'bike' : 'car';
+    this.setVehicleType(next);
+    return next;
   }
 
   /**
-   * Reserved drop-in `.glb` model override interface.
-   * Loads an external GLB/GLTF car, normalizes length (~4.25m) & grounds bottom to Y = 0,
-   * hides the procedural Foxtron Bria mesh, and auto-binds wheel nodes if named accordingly.
+   * Toggle paint/team theme for whichever vehicle is currently active (bound to Key C).
+   */
+  public togglePaintColor(): string {
+    if (this.activeVehicle === 'bike') {
+      this.isBikeAltTheme = !this.isBikeAltTheme;
+      this.bikeRig.setThemeColor(this.isBikeAltTheme);
+      return this.isBikeAltTheme ? 'GIANT 白紅車隊版' : 'GIANT 消光黑金隊版';
+    }
+    this.isWhitePaint = !this.isWhitePaint;
+    this.rig.setBodyColor(this.isWhitePaint ? BRIA_COLORS.WHITE : BRIA_COLORS.SAGE_MINT);
+    return this.isWhitePaint ? 'FOXTRON BRIA 極光白' : 'FOXTRON BRIA 鼠尾草薄荷綠';
+  }
+
+  /**
+   * Reserved drop-in `.glb` model override interface for Foxtron Bria.
    */
   public async loadBriaGlbOverride(
     url: string,
@@ -163,7 +198,6 @@ export class CarVisualController {
       }
     });
 
-    // Hide procedural Bria parts and mount GLB override
     this.rig.bodyGroup.visible = false;
     this.rig.frontLeftSteer.visible = false;
     this.rig.frontRightSteer.visible = false;
@@ -178,7 +212,6 @@ export class CarVisualController {
     this.glbOverrideGroup.add(model);
     this.rig.root.add(this.glbOverrideGroup);
 
-    // Update rear tire smoke/skid emitter offsets to match GLB dimensions
     const halfW = Math.min(0.92, (scaledBox.max.x - scaledBox.min.x) * 0.44);
     const rearZ = (scaledBox.max.z - scaledBox.min.z) * 0.31;
     this.rearWheelOffsets[0].set(-halfW, 0.08, rearZ);
@@ -186,57 +219,78 @@ export class CarVisualController {
   }
 
   public update(dt: number, state: CarState): void {
-    // Sync root transform
-    this.rig.root.position.copy(state.position);
-    this.rig.root.quaternion.copy(state.quaternion);
-
-    // Subtle body roll & pitch suspension feel
-    const targetRoll = THREE.MathUtils.clamp(-state.steerAngle * state.speedAbs * 0.008, -0.09, 0.09);
-    const targetPitch = state.isBraking ? 0.032 : -Math.min(0.02, state.speedAbs * 0.0005);
-    const tiltTarget = this.glbOverrideGroup ?? this.rig.bodyGroup;
-    tiltTarget.rotation.z += (targetRoll - tiltTarget.rotation.z) * Math.min(1, dt * 10);
-    tiltTarget.rotation.x += (targetPitch - tiltTarget.rotation.x) * Math.min(1, dt * 8);
-
-    // Front wheel steering
-    this.rig.frontLeftSteer.rotation.y = state.steerAngle;
-    this.rig.frontRightSteer.rotation.y = state.steerAngle;
-    for (let i = 0; i < this.glbFrontWheels.length; i++) {
-      this.glbFrontWheels[i].rotation.y = state.steerAngle;
-    }
-
-    // Wheel spin (radius = 0.36m)
-    const spinDelta = (state.speed / 0.36) * dt;
-    this.rig.wheels.fl.rotation.x -= spinDelta;
-    this.rig.wheels.fr.rotation.x -= spinDelta;
-    this.rig.wheels.rl.rotation.x -= spinDelta;
-    this.rig.wheels.rr.rotation.x -= spinDelta;
-    for (let i = 0; i < this.glbAllWheels.length; i++) {
-      this.glbAllWheels[i].rotation.x -= spinDelta;
-    }
-
-    // Brake light glow on braking OR drifting
     const brakeIntensity = state.isBraking ? 1.0 : state.isDrifting ? 0.85 : 0.0;
-    this.rig.setBrakeIntensity(brakeIntensity);
 
-    // Drift smoke & skid marks
+    if (state.vehicleType === 'bike') {
+      // Sync GIANT road bike root & animate pedaling, lean, wheel spin & safety taillight
+      this.bikeRig.root.position.copy(state.position);
+      this.bikeRig.root.quaternion.copy(state.quaternion);
+      this.bikeRig.setBrakeIntensity(brakeIntensity);
+      this.bikeRig.updateAnimation(
+        dt,
+        state.speed,
+        state.steerAngle,
+        state.isPedaling,
+        state.leanAngle
+      );
+    } else {
+      // Sync Foxtron Bria root & animate body suspension, front steer, wheel spin & taillights
+      this.rig.root.position.copy(state.position);
+      this.rig.root.quaternion.copy(state.quaternion);
+
+      const targetRoll = THREE.MathUtils.clamp(-state.steerAngle * state.speedAbs * 0.008, -0.09, 0.09);
+      const targetPitch = state.isBraking ? 0.032 : -Math.min(0.02, state.speedAbs * 0.0005);
+      const tiltTarget = this.glbOverrideGroup ?? this.rig.bodyGroup;
+      tiltTarget.rotation.z += (targetRoll - tiltTarget.rotation.z) * Math.min(1, dt * 10);
+      tiltTarget.rotation.x += (targetPitch - tiltTarget.rotation.x) * Math.min(1, dt * 8);
+
+      this.rig.frontLeftSteer.rotation.y = state.steerAngle;
+      this.rig.frontRightSteer.rotation.y = state.steerAngle;
+      for (let i = 0; i < this.glbFrontWheels.length; i++) {
+        this.glbFrontWheels[i].rotation.y = state.steerAngle;
+      }
+
+      const spinDelta = (state.speed / 0.36) * dt;
+      this.rig.wheels.fl.rotation.x -= spinDelta;
+      this.rig.wheels.fr.rotation.x -= spinDelta;
+      this.rig.wheels.rl.rotation.x -= spinDelta;
+      this.rig.wheels.rr.rotation.x -= spinDelta;
+      for (let i = 0; i < this.glbAllWheels.length; i++) {
+        this.glbAllWheels[i].rotation.x -= spinDelta;
+      }
+
+      this.rig.setBrakeIntensity(brakeIntensity);
+    }
+
     this.updateDriftEffects(dt, state);
   }
 
   private updateDriftEffects(dt: number, state: CarState): void {
-    if (state.isDrifting && state.speedAbs > 8) {
+    const isBike = state.vehicleType === 'bike';
+    const minEffectSpeed = isBike ? 6.5 : 8.0;
+
+    if (state.isDrifting && state.speedAbs > minEffectSpeed) {
       this.smokeSpawnTimer += dt;
       if (this.smokeSpawnTimer >= 0.035) {
         this.smokeSpawnTimer = 0;
-        for (let w = 0; w < 2; w++) {
-          this.spawnSmoke(this.rearWheelOffsets[w], state);
+        if (isBike) {
+          this.spawnSmoke(this.bikeRearWheelOffset, state, 0.72);
+        } else {
+          for (let w = 0; w < 2; w++) {
+            this.spawnSmoke(this.rearWheelOffsets[w], state, 1.0);
+          }
         }
       }
 
       this.skidTimer += dt;
       if (this.skidTimer >= 0.025) {
         this.skidTimer = 0;
-        for (let w = 0; w < 2; w++) {
-          this.stampSkidMark(this.rearWheelOffsets[w], state);
+        if (isBike) {
+          this.stampSkidMark(this.bikeRearWheelOffset, state, 0.35);
+        } else {
+          for (let w = 0; w < 2; w++) {
+            this.stampSkidMark(this.rearWheelOffsets[w], state, 1.0);
+          }
         }
       }
     }
@@ -253,13 +307,13 @@ export class CarVisualController {
       const progress = p.life / p.maxLife;
       p.mesh.position.addScaledVector(p.velocity, dt);
       p.velocity.multiplyScalar(0.95);
-      p.mesh.scale.setScalar(0.6 + progress * 2.2);
+      p.mesh.scale.setScalar(0.55 + progress * 2.1);
       const mat = p.mesh.material as THREE.MeshBasicMaterial;
       mat.opacity = (1 - progress) * 0.42;
     }
   }
 
-  private spawnSmoke(localOffset: THREE.Vector3, state: CarState): void {
+  private spawnSmoke(localOffset: THREE.Vector3, state: CarState, scaleMult: number): void {
     for (let i = 0; i < this.smokePool.length; i++) {
       const p = this.smokePool[i];
       if (p.active) continue;
@@ -269,17 +323,17 @@ export class CarVisualController {
 
       this.tmpPos.copy(localOffset).applyQuaternion(state.quaternion).add(state.position);
       p.mesh.position.copy(this.tmpPos);
-      p.mesh.scale.setScalar(0.55);
+      p.mesh.scale.setScalar(0.5 * scaleMult);
       p.mesh.visible = true;
 
       p.velocity
-        .set((Math.random() - 0.5) * 1.4, 1.1 + Math.random() * 0.8, (Math.random() - 0.5) * 1.4)
+        .set((Math.random() - 0.5) * 1.4, 1.0 + Math.random() * 0.7, (Math.random() - 0.5) * 1.4)
         .addScaledVector(state.velocity, 0.12);
       return;
     }
   }
 
-  private stampSkidMark(localOffset: THREE.Vector3, state: CarState): void {
+  private stampSkidMark(localOffset: THREE.Vector3, state: CarState, widthScale: number): void {
     this.tmpPos.copy(localOffset).applyQuaternion(state.quaternion).add(state.position);
     this.tmpPos.addScaledVector(state.up, -0.02);
 
@@ -287,7 +341,7 @@ export class CarVisualController {
     this.tmpDummy.up.copy(state.up);
     this.tmpLook.copy(this.tmpPos).add(state.velocity);
     this.tmpDummy.lookAt(this.tmpLook);
-    this.tmpDummy.scale.set(1, 1, 1);
+    this.tmpDummy.scale.set(widthScale, 1, 1);
     this.tmpDummy.updateMatrix();
 
     this.skidMesh.setMatrixAt(this.skidCursor, this.tmpDummy.matrix);

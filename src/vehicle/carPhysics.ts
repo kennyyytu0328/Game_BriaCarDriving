@@ -2,12 +2,15 @@ import * as THREE from 'three';
 import { InputState } from '../core/input';
 import { ClosestTrackResult, ROAD_HALF_WIDTH, TrackData } from '../track/trackData';
 
+export type VehicleType = 'car' | 'bike';
+
 /**
  * Technical Physics Constants (per AGENTS.md)
- * Forward in car local space = -Z, Y-up.
+ * Forward in vehicle local space = -Z, Y-up.
  */
 export const PHYSICS = {
-  MAX_SPEED: 35.0, // ~126 km/h
+  MAX_SPEED: 35.0, // ~126 km/h (Foxtron Bria)
+  BIKE_MAX_SPEED: 24.5, // ~88 km/h (Pro arcade downhill/sprint road bike)
   MAX_REVERSE: 10.0,
   ACCELERATION: 5.5, // m/s^2
   LAUNCH_BOOST: 3.0, // extra low-end torque at low speeds
@@ -18,9 +21,11 @@ export const PHYSICS = {
   DRIFT_MIN_STEER_RAD: 0.25, // rad
   MAX_STEER_ANGLE: 0.52, // rad (~30 deg)
   CAR_HALF_WIDTH: 0.95,
+  BIKE_HALF_WIDTH: 0.48,
 } as const;
 
 export interface CarState {
+  vehicleType: VehicleType;
   position: THREE.Vector3;
   velocity: THREE.Vector3;
   quaternion: THREE.Quaternion;
@@ -30,12 +35,14 @@ export interface CarState {
   speed: number; // signed forward speed (m/s)
   speedAbs: number;
   steerAngle: number; // visual/physical front wheel angle (rad)
+  leanAngle: number; // road-bike lean into corner (rad)
   slipAngle: number; // drift slip angle (rad)
   isDrifting: boolean;
   driftIntensity: number; // 0..1
   isBraking: boolean;
-  rpm: number; // 0..1 normalized
-  gear: number; // 0 = R, 1..5
+  isPedaling: boolean;
+  rpm: number; // 0..1 normalized (RPM for car, cadence intensity for bike)
+  gear: number; // car: 0=R, 1..5 | bike: 0=R, 1..11
   collisionImpact: number; // 0..1 instantaneous wall hit
   trackT: number; // 0..1 progress along spline
   trackSampleIndex: number;
@@ -72,6 +79,7 @@ export class CarPhysics {
 
   constructor(track: TrackData) {
     this.state = {
+      vehicleType: 'car',
       position: new THREE.Vector3(),
       velocity: new THREE.Vector3(),
       quaternion: new THREE.Quaternion(),
@@ -81,10 +89,12 @@ export class CarPhysics {
       speed: 0,
       speedAbs: 0,
       steerAngle: 0,
+      leanAngle: 0,
       slipAngle: 0,
       isDrifting: false,
       driftIntensity: 0,
       isBraking: false,
+      isPedaling: false,
       rpm: 0.15,
       gear: 1,
       collisionImpact: 0,
@@ -95,6 +105,14 @@ export class CarPhysics {
     };
 
     this.resetToTrack(track, 0);
+  }
+
+  public setVehicleType(type: VehicleType): void {
+    this.state.vehicleType = type;
+    const maxSpd = type === 'bike' ? PHYSICS.BIKE_MAX_SPEED : PHYSICS.MAX_SPEED;
+    if (this.state.speedAbs > maxSpd) {
+      this.state.velocity.setLength(maxSpd);
+    }
   }
 
   public resetToTrack(track: TrackData, sampleIndex = 0): void {
@@ -142,45 +160,59 @@ export class CarPhysics {
     let lateralSpeed = this.state.velocity.dot(this.tmpRight);
     const absForward = Math.abs(forwardSpeed);
 
-    // 2. Steering angle (attenuated gently at top speed for stability)
-    const speedNorm = THREE.MathUtils.clamp(absForward / PHYSICS.MAX_SPEED, 0, 1);
-    const speedSteerScale = THREE.MathUtils.lerp(1.0, 0.58, speedNorm);
+    const isBike = this.state.vehicleType === 'bike';
+    const maxSpeed = isBike ? PHYSICS.BIKE_MAX_SPEED : PHYSICS.MAX_SPEED;
+    const maxReverse = isBike ? 3.5 : PHYSICS.MAX_REVERSE;
+    const baseAccel = isBike ? 4.8 : PHYSICS.ACCELERATION;
+    const launchBoost = isBike ? 3.8 : PHYSICS.LAUNCH_BOOST;
+    const brakeForce = isBike ? 11.0 : PHYSICS.BRAKE_FORCE;
+    const driftMinSpeed = isBike ? 8.5 : PHYSICS.DRIFT_MIN_SPEED;
+
+    // 2. Steering angle (nimble carving on road bike, stable at top speed on car)
+    const speedNorm = THREE.MathUtils.clamp(absForward / maxSpeed, 0, 1);
+    const speedSteerScale = THREE.MathUtils.lerp(1.0, isBike ? 0.64 : 0.58, speedNorm);
     const steerAngle = input.steer * PHYSICS.MAX_STEER_ANGLE * speedSteerScale;
     this.state.steerAngle = steerAngle;
+    this.state.isPedaling = isBike && input.throttle > 0;
 
-    // 3. Longitudinal acceleration / braking
+    // 3. Longitudinal acceleration / braking (with subtle gravity slope feel on bike!)
     let accel = 0;
     let isBraking = false;
 
     if (input.throttle > 0) {
-      // Low-end torque boost tapering out by 18 m/s
-      const lowEnd = Math.max(0, 1 - absForward / 18) * PHYSICS.LAUNCH_BOOST;
-      accel += input.throttle * (PHYSICS.ACCELERATION + lowEnd);
+      const lowEnd = Math.max(0, 1 - absForward / (isBike ? 13 : 18)) * launchBoost;
+      accel += input.throttle * (baseAccel + lowEnd);
     }
 
     if (input.brake > 0) {
       if (forwardSpeed > 0.5) {
-        accel -= input.brake * PHYSICS.BRAKE_FORCE;
+        accel -= input.brake * brakeForce;
         isBraking = true;
       } else {
-        // Reverse
-        accel -= input.brake * (PHYSICS.ACCELERATION * 0.75);
+        accel -= input.brake * (baseAccel * 0.65);
       }
+    }
+
+    // Subtle downhill speed bonus on road bike for authentic mountain pass thrill!
+    if (isBike && absForward > 0.5) {
+      const slopeGravity = -this.tmpForward.y * 5.2;
+      accel += slopeGravity;
     }
 
     // Natural rolling & aerodynamic drag
     if (absForward > 0.05) {
-      const drag = PHYSICS.COAST_DRAG + PHYSICS.AERO_DRAG * forwardSpeed * forwardSpeed;
+      const coastDrag = isBike ? 0.85 : PHYSICS.COAST_DRAG;
+      const aeroDrag = isBike ? 0.0024 : PHYSICS.AERO_DRAG;
+      const drag = coastDrag + aeroDrag * forwardSpeed * forwardSpeed;
       accel -= Math.sign(forwardSpeed) * drag;
     } else if (input.throttle === 0 && input.brake === 0) {
       forwardSpeed = 0;
     }
 
-    // 4. Drift state machine
-    // Triggered via Space (Handbrake) + hard steering above threshold speed
+    // 4. Drift / Rear-Wheel Skid state machine
     const wantsDrift =
       input.handbrake &&
-      forwardSpeed > PHYSICS.DRIFT_MIN_SPEED &&
+      forwardSpeed > driftMinSpeed &&
       Math.abs(steerAngle) > PHYSICS.DRIFT_MIN_STEER_RAD;
 
     const currentSlip =
@@ -189,9 +221,8 @@ export class CarPhysics {
     if (wantsDrift) {
       this.state.isDrifting = true;
     } else if (this.state.isDrifting) {
-      // Sustain drift smoothly while slip angle & speed stay high, or exit cleanly
       const sustained =
-        forwardSpeed > 9.0 &&
+        forwardSpeed > (isBike ? 6.5 : 9.0) &&
         (Math.abs(currentSlip) > 0.14 || (input.handbrake && Math.abs(steerAngle) > 0.15));
       if (!sustained) {
         this.state.isDrifting = false;
@@ -205,26 +236,25 @@ export class CarPhysics {
     }
 
     forwardSpeed += accel * clampedDt;
-    forwardSpeed = THREE.MathUtils.clamp(
-      forwardSpeed,
-      -PHYSICS.MAX_REVERSE,
-      PHYSICS.MAX_SPEED
-    );
+    forwardSpeed = THREE.MathUtils.clamp(forwardSpeed, -maxReverse, maxSpeed);
 
-    // 5. Yaw rotation & lateral grip (arcade touge drift feel)
+    // 5. Yaw rotation, bike corner lean & lateral grip
     const dirSign = forwardSpeed >= -0.1 ? 1 : -1;
-    const turnSpeedFactor = THREE.MathUtils.clamp(absForward / 5.5, 0, 1);
+    const turnSpeedFactor = THREE.MathUtils.clamp(absForward / (isBike ? 4.0 : 5.5), 0, 1);
 
-    let yawRate = steerAngle * 2.55 * turnSpeedFactor * dirSign;
+    let yawRate = steerAngle * (isBike ? 2.85 : 2.55) * turnSpeedFactor * dirSign;
     if (this.state.isDrifting) {
-      // Enhanced rotation when initiating drift, counter-steering stabilizes slip
       yawRate *= 1.32;
-      // Kick lateral velocity outward proportional to steer & speed
-      const driftKick = -steerAngle * forwardSpeed * 1.15;
+      const driftKick = -steerAngle * forwardSpeed * (isBike ? 0.9 : 1.15);
       lateralSpeed += driftKick * clampedDt;
     }
 
     this.heading += yawRate * clampedDt;
+
+    // Road-bike lean angle into the turn (+steerAngle is left turn => lean left around -Z => +rotZ)
+    this.state.leanAngle = isBike
+      ? THREE.MathUtils.clamp(steerAngle * turnSpeedFactor * (0.65 + speedNorm * 0.45), -0.44, 0.44)
+      : 0;
 
     // Lateral tire friction attenuation during drift vs crisp grip normally
     const lateralGrip = this.state.isDrifting ? 1.85 : 8.5;
@@ -255,7 +285,8 @@ export class CarPhysics {
     this.state.trackSampleIndex = this.closest.sampleIndex;
     this.state.trackT = this.closest.t;
 
-    const maxLateral = ROAD_HALF_WIDTH - PHYSICS.CAR_HALF_WIDTH;
+    const halfWidth = isBike ? PHYSICS.BIKE_HALF_WIDTH : PHYSICS.CAR_HALF_WIDTH;
+    const maxLateral = ROAD_HALF_WIDTH - halfWidth;
     let lat = this.closest.lateralOffset;
 
     if (Math.abs(lat) > maxLateral) {
@@ -322,6 +353,26 @@ export class CarPhysics {
 
   private updateGearAndRpm(throttle: number): void {
     const kmh = this.state.speed * 3.6;
+
+    if (this.state.vehicleType === 'bike') {
+      // 11-speed road bike cassette (1..11) + cadence normalized bar
+      if (this.state.speed < -0.2) {
+        this.state.gear = 0;
+        this.state.rpm = 0.2;
+      } else {
+        const gear = THREE.MathUtils.clamp(Math.floor(kmh / 8) + 1, 1, 11);
+        this.state.gear = gear;
+        const cadenceNorm = this.state.isPedaling
+          ? THREE.MathUtils.clamp(0.35 + (kmh % 8) / 10 + (kmh / 90) * 0.35, 0.25, 1.0)
+          : 0.1;
+        this.state.rpm = cadenceNorm;
+      }
+      this.state.backfireTriggered = false;
+      this.prevGear = this.state.gear;
+      this.prevThrottle = throttle;
+      return;
+    }
+
     let gear = 1;
     let gearMin = 0;
     let gearMax = 30;

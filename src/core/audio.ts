@@ -3,7 +3,8 @@ import { BgmSynth, BgmTrackId } from './bgm';
 
 /**
  * Unified Web Audio API Sound Engine:
- * - Procedural Engine rev synth, drift tire screech, and exhaust backfire SFX
+ * - Foxtron Bria mode: Procedural Engine rev synth, drift tire screech, and exhaust backfire SFX
+ * - GIANT Road Bike mode: Aerodynamic wind rush + authentic carbon-wheel freehub ratchet clicking when coasting!
  * - Built-in dynamic Touge BGM synthesizer (Eurobeat / Synthwave / OFF)
  */
 export class AudioEngine {
@@ -18,9 +19,13 @@ export class AudioEngine {
   private screechFilter: BiquadFilterNode | null = null;
   private screechGain: GainNode | null = null;
 
+  private windFilter: BiquadFilterNode | null = null;
+  private windGain: GainNode | null = null;
+
   private noiseBuffer: AudioBuffer | null = null;
   private sfxMuted = false;
   private started = false;
+  private freehubTimer = 0;
 
   public readonly bgm = new BgmSynth();
 
@@ -44,18 +49,16 @@ export class AudioEngine {
     const ctx = new AudioCtx();
     this.ctx = ctx;
 
-    // Master output limiter/gain
     const master = ctx.createGain();
     master.gain.value = 0.72;
     master.connect(ctx.destination);
 
-    // Dedicated SFX bus (balanced cleanly against BGM)
     const sfxBus = ctx.createGain();
     sfxBus.gain.value = this.sfxMuted ? 0 : 0.24;
     sfxBus.connect(master);
     this.sfxGain = sfxBus;
 
-    // 1. Engine Synth (sawtooth + sub triangle -> lowpass filter)
+    // 1. Car Engine Synth (sawtooth + sub triangle -> lowpass filter)
     const osc1 = ctx.createOscillator();
     osc1.type = 'sawtooth';
     osc1.frequency.value = 55;
@@ -85,7 +88,7 @@ export class AudioEngine {
     this.engineFilter = filter;
     this.engineGain = engGain;
 
-    // 2. Shared White Noise Buffer for tire screech, backfires & BGM drums
+    // 2. Shared White Noise Buffer for tire screech, wind rush, backfires & BGM drums
     const bufferSize = ctx.sampleRate * 2;
     const buffer = ctx.createBuffer(1, bufferSize, ctx.sampleRate);
     const data = buffer.getChannelData(0);
@@ -115,6 +118,27 @@ export class AudioEngine {
     this.screechFilter = screechFilter;
     this.screechGain = screechGain;
 
+    // Cycling aero wind rush chain
+    const windSource = ctx.createBufferSource();
+    windSource.buffer = buffer;
+    windSource.loop = true;
+
+    const windFilter = ctx.createBiquadFilter();
+    windFilter.type = 'bandpass';
+    windFilter.frequency.value = 420;
+    windFilter.Q.value = 1.1;
+
+    const windGain = ctx.createGain();
+    windGain.gain.value = 0;
+
+    windSource.connect(windFilter);
+    windFilter.connect(windGain);
+    windGain.connect(sfxBus);
+    windSource.start();
+
+    this.windFilter = windFilter;
+    this.windGain = windGain;
+
     // 3. Initialize procedural Touge BGM synthesizer on master bus
     this.bgm.init(ctx, master, buffer);
 
@@ -138,18 +162,53 @@ export class AudioEngine {
     return this.bgm.cycleTrack();
   }
 
-  public update(state: CarState): void {
+  public update(dt: number, state: CarState): void {
     if (!this.started || !this.ctx) return;
     const now = this.ctx.currentTime;
+    const isBike = state.vehicleType === 'bike';
 
-    // Engine pitch & tone from RPM
+    if (isBike) {
+      // Silence car engine rumble cleanly on road bike
+      this.engineGain?.gain.setTargetAtTime(0, now, 0.05);
+
+      // Cycling wind rush builds smoothly with road speed
+      const speedNorm = Math.min(1, state.speedAbs / PHYSICS.BIKE_MAX_SPEED);
+      this.windGain?.gain.setTargetAtTime(speedNorm * 0.28, now, 0.08);
+      this.windFilter?.frequency.setTargetAtTime(320 + speedNorm * 900, now, 0.08);
+
+      // Authentic carbon-wheel freehub ratchet clicking (搭搭搭搭) when coasting off-throttle!
+      if (!state.isPedaling && state.speedAbs > 3.0 && !this.sfxMuted) {
+        const clicksPerSec = 10 + speedNorm * 26;
+        this.freehubTimer += dt;
+        const interval = 1 / clicksPerSec;
+        if (this.freehubTimer >= interval) {
+          this.freehubTimer = 0;
+          this.playFreehubClick(speedNorm);
+        }
+      } else {
+        this.freehubTimer = 0;
+      }
+
+      // Subtle slim rear-tire skid hiss when hard-braking/skidding
+      const targetSkid = state.isDrifting ? state.driftIntensity * 0.16 : 0;
+      this.screechGain?.gain.setTargetAtTime(targetSkid, now, 0.05);
+      if (state.isDrifting) {
+        this.screechFilter?.frequency.setTargetAtTime(1900 + state.driftIntensity * 600, now, 0.05);
+      }
+
+      this.bgm.setDrivingEnergy(speedNorm, state.isDrifting);
+      return;
+    }
+
+    // Foxtron Bria car audio
+    this.windGain?.gain.setTargetAtTime(0, now, 0.08);
+
     const baseFreq = 46 + state.rpm * 158 + state.gear * 6;
     this.engineOsc1?.frequency.setTargetAtTime(baseFreq, now, 0.04);
     this.engineOsc2?.frequency.setTargetAtTime(baseFreq * 0.5, now, 0.04);
     this.engineFilter?.frequency.setTargetAtTime(220 + state.rpm * 1250, now, 0.05);
     this.engineGain?.gain.setTargetAtTime(0.15 + state.rpm * 0.20, now, 0.06);
 
-    // Tire screech modulation
     const targetScreech = state.isDrifting ? state.driftIntensity * 0.28 : 0;
     this.screechGain?.gain.setTargetAtTime(targetScreech, now, 0.05);
     if (state.isDrifting) {
@@ -157,14 +216,31 @@ export class AudioEngine {
       this.screechFilter?.frequency.setTargetAtTime(pitchMod, now, 0.05);
     }
 
-    // Exhaust backfire pop
     if (state.backfireTriggered && !this.sfxMuted) {
       this.playBackfire();
     }
 
-    // Feed driving energy into BGM filter & dynamic groove
     const speedNorm = Math.min(1, state.speedAbs / PHYSICS.MAX_SPEED);
     this.bgm.setDrivingEnergy(speedNorm, state.isDrifting);
+  }
+
+  private playFreehubClick(speedNorm: number): void {
+    if (!this.ctx || !this.sfxGain) return;
+    const now = this.ctx.currentTime;
+
+    const osc = this.ctx.createOscillator();
+    osc.type = 'triangle';
+    osc.frequency.setValueAtTime(2900 + speedNorm * 650, now);
+    osc.frequency.exponentialRampToValueAtTime(1100, now + 0.014);
+
+    const gain = this.ctx.createGain();
+    gain.gain.setValueAtTime(0.12, now);
+    gain.gain.exponentialRampToValueAtTime(0.001, now + 0.015);
+
+    osc.connect(gain);
+    gain.connect(this.sfxGain);
+    osc.start(now);
+    osc.stop(now + 0.018);
   }
 
   private playBackfire(): void {
