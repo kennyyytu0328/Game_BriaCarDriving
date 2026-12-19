@@ -2,7 +2,7 @@ import * as THREE from 'three';
 import { InputState } from '../core/input';
 import { ClosestTrackResult, ROAD_HALF_WIDTH, TrackData } from '../track/trackData';
 
-export type VehicleType = 'car' | 'bike';
+export type VehicleType = 'bria' | 'mghs' | 'bike';
 
 /**
  * Technical Physics Constants (per AGENTS.md)
@@ -10,6 +10,7 @@ export type VehicleType = 'car' | 'bike';
  */
 export const PHYSICS = {
   MAX_SPEED: 35.0, // ~126 km/h (Foxtron Bria)
+  MGHS_MAX_SPEED: 37.0, // ~133 km/h (MG HS PHEV Turbo-Hybrid)
   BIKE_MAX_SPEED: 24.5, // ~88 km/h (Pro arcade downhill/sprint road bike)
   MAX_REVERSE: 10.0,
   ACCELERATION: 5.5, // m/s^2
@@ -79,7 +80,7 @@ export class CarPhysics {
 
   constructor(track: TrackData) {
     this.state = {
-      vehicleType: 'car',
+      vehicleType: 'bria',
       position: new THREE.Vector3(),
       velocity: new THREE.Vector3(),
       quaternion: new THREE.Quaternion(),
@@ -109,7 +110,12 @@ export class CarPhysics {
 
   public setVehicleType(type: VehicleType): void {
     this.state.vehicleType = type;
-    const maxSpd = type === 'bike' ? PHYSICS.BIKE_MAX_SPEED : PHYSICS.MAX_SPEED;
+    const maxSpd =
+      type === 'bike'
+        ? PHYSICS.BIKE_MAX_SPEED
+        : type === 'mghs'
+          ? PHYSICS.MGHS_MAX_SPEED
+          : PHYSICS.MAX_SPEED;
     if (this.state.speedAbs > maxSpd) {
       this.state.velocity.setLength(maxSpd);
     }
@@ -161,10 +167,15 @@ export class CarPhysics {
     const absForward = Math.abs(forwardSpeed);
 
     const isBike = this.state.vehicleType === 'bike';
-    const maxSpeed = isBike ? PHYSICS.BIKE_MAX_SPEED : PHYSICS.MAX_SPEED;
+    const isMgHs = this.state.vehicleType === 'mghs';
+    const maxSpeed = isBike
+      ? PHYSICS.BIKE_MAX_SPEED
+      : isMgHs
+        ? PHYSICS.MGHS_MAX_SPEED
+        : PHYSICS.MAX_SPEED;
     const maxReverse = isBike ? 3.5 : PHYSICS.MAX_REVERSE;
-    const baseAccel = isBike ? 4.8 : PHYSICS.ACCELERATION;
-    const launchBoost = isBike ? 3.8 : PHYSICS.LAUNCH_BOOST;
+    const baseAccel = isBike ? 4.8 : isMgHs ? 5.9 : PHYSICS.ACCELERATION;
+    const launchBoost = isBike ? 3.8 : isMgHs ? 3.4 : PHYSICS.LAUNCH_BOOST;
     const brakeForce = isBike ? 11.0 : PHYSICS.BRAKE_FORCE;
     const driftMinSpeed = isBike ? 8.5 : PHYSICS.DRIFT_MIN_SPEED;
 

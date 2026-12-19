@@ -232,13 +232,14 @@ export class AudioEngine {
       return;
     }
 
-    // Foxtron Bria car audio
+    // Foxtron Bria / MG HS car audio (MG HS has slightly deeper sporty turbo-hybrid rumble!)
     this.windGain?.gain.setTargetAtTime(0, now, 0.08);
 
-    const baseFreq = 46 + state.rpm * 158 + state.gear * 6;
+    const isMgHs = state.vehicleType === 'mghs';
+    const baseFreq = (isMgHs ? 40 : 46) + state.rpm * (isMgHs ? 142 : 158) + state.gear * 6;
     this.engineOsc1?.frequency.setTargetAtTime(baseFreq, now, 0.04);
     this.engineOsc2?.frequency.setTargetAtTime(baseFreq * 0.5, now, 0.04);
-    this.engineFilter?.frequency.setTargetAtTime(220 + state.rpm * 1250, now, 0.05);
+    this.engineFilter?.frequency.setTargetAtTime(220 + state.rpm * (isMgHs ? 1150 : 1250), now, 0.05);
     this.engineGain?.gain.setTargetAtTime(0.15 + state.rpm * 0.20, now, 0.06);
 
     const targetScreech = state.isDrifting ? state.driftIntensity * 0.28 : 0;
@@ -252,7 +253,8 @@ export class AudioEngine {
       this.playBackfire();
     }
 
-    const speedNorm = Math.min(1, state.speedAbs / PHYSICS.MAX_SPEED);
+    const maxSpd = isMgHs ? PHYSICS.MGHS_MAX_SPEED : PHYSICS.MAX_SPEED;
+    const speedNorm = Math.min(1, state.speedAbs / maxSpd);
     this.bgm.setDrivingEnergy(speedNorm, state.isDrifting);
   }
 

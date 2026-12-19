@@ -3,10 +3,16 @@ import { GLTFLoader } from 'three/examples/jsm/loaders/GLTFLoader.js';
 import { BikeRig, createGiantRoadBikeRig } from './bikeModel';
 import { CarModelOptions, CarRig, createFoxtronBriaRig } from './carModel';
 import { CarState, VehicleType } from './carPhysics';
+import { createMgHsRig } from './mgHsModel';
 
 export const BRIA_COLORS = {
   SAGE_MINT: 0xa7c4b5, // 實車照鼠尾草薄荷綠（預設）
   WHITE: 0xf2f4f7, // 極光白
+} as const;
+
+export const MGHS_COLORS = {
+  GUNMETAL: 0x565a62, // 實車照電幻鐵灰（預設）
+  PEARL_WHITE: 0xf0f2f5, // 珍珠白
 } as const;
 
 interface SmokeParticle {
@@ -18,29 +24,36 @@ interface SmokeParticle {
 }
 
 /**
- * Unified Vehicle Visual Controller supporting:
+ * Unified 3-Vehicle Visual Controller:
  * 1. Foxtron Bria (default hero car, with `loadBriaGlbOverride(url)` hook)
- * 2. GIANT Aero Carbon Road Bike + Animated Pedaling Cyclist
+ * 2. MG HS (Metallic Gunmetal Sport SUV with split 3D LED taillights & dual chrome exhausts)
+ * 3. GIANT Aero Carbon Road Bike + Sculpted Animated Cyclist
  *
- * Press `V` to switch vehicles seamlessly, `C` to switch paint/team livery!
+ * Press `V` to cycle vehicles seamlessly, `C` to switch paint/team livery!
  */
 export class CarVisualController {
   public readonly rig: CarRig;
+  public readonly mgHsRig: CarRig;
   public readonly bikeRig: BikeRig;
 
-  private activeVehicle: VehicleType = 'car';
-  private isWhitePaint = false;
+  private activeVehicle: VehicleType = 'bria';
+  private isBriaWhite = false;
+  private isMgHsWhite = false;
   private isBikeAltTheme = false;
 
   private glbOverrideGroup: THREE.Group | null = null;
   private glbFrontWheels: THREE.Object3D[] = [];
   private glbAllWheels: THREE.Object3D[] = [];
 
-  private readonly rearWheelOffsets: [THREE.Vector3, THREE.Vector3] = [
+  private readonly briaRearWheelOffsets: [THREE.Vector3, THREE.Vector3] = [
     new THREE.Vector3(-0.88, 0.08, 1.34),
     new THREE.Vector3(0.88, 0.08, 1.34),
   ];
-  private readonly bikeRearWheelOffset = new THREE.Vector3(0, 0.06, 0.52);
+  private readonly mgHsRearWheelOffsets: [THREE.Vector3, THREE.Vector3] = [
+    new THREE.Vector3(-0.89, 0.08, 1.38),
+    new THREE.Vector3(0.89, 0.08, 1.38),
+  ];
+  private readonly bikeRearWheelOffset = new THREE.Vector3(0, 0.06, 0.53);
 
   // Smoke / dust particle pool (world space)
   private readonly smokeGroup = new THREE.Group();
@@ -59,7 +72,7 @@ export class CarVisualController {
   private readonly tmpLook = new THREE.Vector3();
 
   constructor(scene: THREE.Scene, options?: CarModelOptions) {
-    // 1. Hero Foxtron Bria
+    // 1. Foxtron Bria
     this.rig = createFoxtronBriaRig({
       bodyColor: BRIA_COLORS.SAGE_MINT,
       ...options,
@@ -67,7 +80,14 @@ export class CarVisualController {
     this.rig.root.name = 'FoxtronBria';
     scene.add(this.rig.root);
 
-    // 2. GIANT Aero Carbon Road Bike + Cyclist (hidden until switched via Key V)
+    // 2. MG HS (hidden until switched via Key V)
+    this.mgHsRig = createMgHsRig({
+      bodyColor: MGHS_COLORS.GUNMETAL,
+    });
+    this.mgHsRig.root.visible = false;
+    scene.add(this.mgHsRig.root);
+
+    // 3. GIANT Aero Carbon Road Bike + Cyclist (hidden until switched via Key V)
     this.bikeRig = createGiantRoadBikeRig();
     this.bikeRig.root.visible = false;
     scene.add(this.bikeRig.root);
@@ -122,17 +142,21 @@ export class CarVisualController {
   }
 
   public getVehicleLabel(): string {
-    return this.activeVehicle === 'bike' ? 'GIANT 公路車' : 'Foxtron Bria';
+    if (this.activeVehicle === 'mghs') return 'MG HS';
+    if (this.activeVehicle === 'bike') return 'GIANT 公路車';
+    return 'Foxtron Bria';
   }
 
   public setVehicleType(type: VehicleType): void {
     this.activeVehicle = type;
-    this.rig.root.visible = type === 'car';
+    this.rig.root.visible = type === 'bria';
+    this.mgHsRig.root.visible = type === 'mghs';
     this.bikeRig.root.visible = type === 'bike';
   }
 
   public toggleVehicle(): VehicleType {
-    const next: VehicleType = this.activeVehicle === 'car' ? 'bike' : 'car';
+    const order: VehicleType[] = ['bria', 'mghs', 'bike'];
+    const next = order[(order.indexOf(this.activeVehicle) + 1) % order.length];
     this.setVehicleType(next);
     return next;
   }
@@ -146,9 +170,16 @@ export class CarVisualController {
       this.bikeRig.setThemeColor(this.isBikeAltTheme);
       return this.isBikeAltTheme ? 'GIANT 白紅車隊版' : 'GIANT 消光黑金隊版';
     }
-    this.isWhitePaint = !this.isWhitePaint;
-    this.rig.setBodyColor(this.isWhitePaint ? BRIA_COLORS.WHITE : BRIA_COLORS.SAGE_MINT);
-    return this.isWhitePaint ? 'FOXTRON BRIA 極光白' : 'FOXTRON BRIA 鼠尾草薄荷綠';
+    if (this.activeVehicle === 'mghs') {
+      this.isMgHsWhite = !this.isMgHsWhite;
+      this.mgHsRig.setBodyColor(
+        this.isMgHsWhite ? MGHS_COLORS.PEARL_WHITE : MGHS_COLORS.GUNMETAL
+      );
+      return this.isMgHsWhite ? 'MG HS 珍珠白' : 'MG HS 電幻鐵灰';
+    }
+    this.isBriaWhite = !this.isBriaWhite;
+    this.rig.setBodyColor(this.isBriaWhite ? BRIA_COLORS.WHITE : BRIA_COLORS.SAGE_MINT);
+    return this.isBriaWhite ? 'FOXTRON BRIA 極光白' : 'FOXTRON BRIA 鼠尾草薄荷綠';
   }
 
   /**
@@ -214,15 +245,43 @@ export class CarVisualController {
 
     const halfW = Math.min(0.92, (scaledBox.max.x - scaledBox.min.x) * 0.44);
     const rearZ = (scaledBox.max.z - scaledBox.min.z) * 0.31;
-    this.rearWheelOffsets[0].set(-halfW, 0.08, rearZ);
-    this.rearWheelOffsets[1].set(halfW, 0.08, rearZ);
+    this.briaRearWheelOffsets[0].set(-halfW, 0.08, rearZ);
+    this.briaRearWheelOffsets[1].set(halfW, 0.08, rearZ);
+  }
+
+  private updateCarRig(
+    rig: CarRig,
+    dt: number,
+    state: CarState,
+    wheelRadius: number,
+    brakeIntensity: number,
+    overrideTiltTarget?: THREE.Object3D
+  ): void {
+    rig.root.position.copy(state.position);
+    rig.root.quaternion.copy(state.quaternion);
+
+    const targetRoll = THREE.MathUtils.clamp(-state.steerAngle * state.speedAbs * 0.0085, -0.095, 0.095);
+    const targetPitch = state.isBraking ? 0.032 : -Math.min(0.02, state.speedAbs * 0.0005);
+    const tiltTarget = overrideTiltTarget ?? rig.bodyGroup;
+    tiltTarget.rotation.z += (targetRoll - tiltTarget.rotation.z) * Math.min(1, dt * 10);
+    tiltTarget.rotation.x += (targetPitch - tiltTarget.rotation.x) * Math.min(1, dt * 8);
+
+    rig.frontLeftSteer.rotation.y = state.steerAngle;
+    rig.frontRightSteer.rotation.y = state.steerAngle;
+
+    const spinDelta = (state.speed / wheelRadius) * dt;
+    rig.wheels.fl.rotation.x -= spinDelta;
+    rig.wheels.fr.rotation.x -= spinDelta;
+    rig.wheels.rl.rotation.x -= spinDelta;
+    rig.wheels.rr.rotation.x -= spinDelta;
+
+    rig.setBrakeIntensity(brakeIntensity);
   }
 
   public update(dt: number, state: CarState): void {
     const brakeIntensity = state.isBraking ? 1.0 : state.isDrifting ? 0.85 : 0.0;
 
     if (state.vehicleType === 'bike') {
-      // Sync GIANT road bike root & animate pedaling, lean, wheel spin & safety taillight
       this.bikeRig.root.position.copy(state.position);
       this.bikeRig.root.quaternion.copy(state.quaternion);
       this.bikeRig.setBrakeIntensity(brakeIntensity);
@@ -233,33 +292,24 @@ export class CarVisualController {
         state.isPedaling,
         state.leanAngle
       );
+    } else if (state.vehicleType === 'mghs') {
+      this.updateCarRig(this.mgHsRig, dt, state, 0.375, brakeIntensity);
     } else {
-      // Sync Foxtron Bria root & animate body suspension, front steer, wheel spin & taillights
-      this.rig.root.position.copy(state.position);
-      this.rig.root.quaternion.copy(state.quaternion);
-
-      const targetRoll = THREE.MathUtils.clamp(-state.steerAngle * state.speedAbs * 0.008, -0.09, 0.09);
-      const targetPitch = state.isBraking ? 0.032 : -Math.min(0.02, state.speedAbs * 0.0005);
-      const tiltTarget = this.glbOverrideGroup ?? this.rig.bodyGroup;
-      tiltTarget.rotation.z += (targetRoll - tiltTarget.rotation.z) * Math.min(1, dt * 10);
-      tiltTarget.rotation.x += (targetPitch - tiltTarget.rotation.x) * Math.min(1, dt * 8);
-
-      this.rig.frontLeftSteer.rotation.y = state.steerAngle;
-      this.rig.frontRightSteer.rotation.y = state.steerAngle;
+      this.updateCarRig(
+        this.rig,
+        dt,
+        state,
+        0.36,
+        brakeIntensity,
+        this.glbOverrideGroup ?? this.rig.bodyGroup
+      );
       for (let i = 0; i < this.glbFrontWheels.length; i++) {
         this.glbFrontWheels[i].rotation.y = state.steerAngle;
       }
-
       const spinDelta = (state.speed / 0.36) * dt;
-      this.rig.wheels.fl.rotation.x -= spinDelta;
-      this.rig.wheels.fr.rotation.x -= spinDelta;
-      this.rig.wheels.rl.rotation.x -= spinDelta;
-      this.rig.wheels.rr.rotation.x -= spinDelta;
       for (let i = 0; i < this.glbAllWheels.length; i++) {
         this.glbAllWheels[i].rotation.x -= spinDelta;
       }
-
-      this.rig.setBrakeIntensity(brakeIntensity);
     }
 
     this.updateDriftEffects(dt, state);
@@ -268,6 +318,8 @@ export class CarVisualController {
   private updateDriftEffects(dt: number, state: CarState): void {
     const isBike = state.vehicleType === 'bike';
     const minEffectSpeed = isBike ? 6.5 : 8.0;
+    const carOffsets =
+      state.vehicleType === 'mghs' ? this.mgHsRearWheelOffsets : this.briaRearWheelOffsets;
 
     if (state.isDrifting && state.speedAbs > minEffectSpeed) {
       this.smokeSpawnTimer += dt;
@@ -277,7 +329,7 @@ export class CarVisualController {
           this.spawnSmoke(this.bikeRearWheelOffset, state, 0.72);
         } else {
           for (let w = 0; w < 2; w++) {
-            this.spawnSmoke(this.rearWheelOffsets[w], state, 1.0);
+            this.spawnSmoke(carOffsets[w], state, 1.0);
           }
         }
       }
@@ -289,7 +341,7 @@ export class CarVisualController {
           this.stampSkidMark(this.bikeRearWheelOffset, state, 0.35);
         } else {
           for (let w = 0; w < 2; w++) {
-            this.stampSkidMark(this.rearWheelOffsets[w], state, 1.0);
+            this.stampSkidMark(carOffsets[w], state, 1.0);
           }
         }
       }

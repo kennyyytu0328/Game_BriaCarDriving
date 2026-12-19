@@ -118,7 +118,7 @@ function initGame(): void {
     const nextType = carVisual.toggleVehicle();
     carPhysics.setVehicleType(nextType);
     if (vehicleBtn) {
-      vehicleBtn.textContent = nextType === 'bike' ? '座駕: GIANT 公路車 (V)' : '座駕: Bria (V)';
+      vehicleBtn.textContent = `座駕: ${carVisual.getVehicleLabel()} (V)`;
     }
     hud.showToast(`切換座駕：${carVisual.getVehicleLabel()}`, 1.6);
   };

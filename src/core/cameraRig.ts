@@ -16,7 +16,8 @@ export class CameraRig {
   private currentRoll = 0;
   private smoothedDriftSwing = 0;
   private smoothedSpeedRatio = 0;
-  private bikeCameraBlend = 0; // 0 = Foxtron Bria, 1 = GIANT Road Bike
+  private bikeCameraBlend = 0; // 0 = SUV/Car, 1 = GIANT Road Bike
+  private suvCameraBlend = 0; // 0 = Bria/Bike, 1 = taller MG HS SUV
   private initialized = false;
 
   constructor(aspect: number) {
@@ -34,7 +35,13 @@ export class CameraRig {
     this.smoothedRight.crossVectors(this.smoothedForward, this.smoothedUp).normalize();
     this.smoothedDriftSwing = 0;
     this.bikeCameraBlend = state.vehicleType === 'bike' ? 1 : 0;
-    const maxSpd = state.vehicleType === 'bike' ? PHYSICS.BIKE_MAX_SPEED : PHYSICS.MAX_SPEED;
+    this.suvCameraBlend = state.vehicleType === 'mghs' ? 1 : 0;
+    const maxSpd =
+      state.vehicleType === 'bike'
+        ? PHYSICS.BIKE_MAX_SPEED
+        : state.vehicleType === 'mghs'
+          ? PHYSICS.MGHS_MAX_SPEED
+          : PHYSICS.MAX_SPEED;
     this.smoothedSpeedRatio = THREE.MathUtils.clamp(state.speedAbs / maxSpd, 0, 1);
     this.shakeMagnitude = 0;
     this.currentRoll = 0;
@@ -46,9 +53,12 @@ export class CameraRig {
   private applyRigTransform(state: CarState): void {
     // Anchor camera directly to vehicle position using damped heading basis.
     // Smoothly adapts framing closer for the GIANT road bike while keeping both vehicles lower-center!
-    const baseBack = THREE.MathUtils.lerp(5.45, 3.45, this.bikeCameraBlend);
-    const baseHeight = THREE.MathUtils.lerp(2.02, 1.72, this.bikeCameraBlend);
-    const baseLookHeight = THREE.MathUtils.lerp(2.18, 1.78, this.bikeCameraBlend);
+    const baseBack =
+      THREE.MathUtils.lerp(5.45, 3.45, this.bikeCameraBlend) + this.suvCameraBlend * 0.35;
+    const baseHeight =
+      THREE.MathUtils.lerp(2.02, 1.72, this.bikeCameraBlend) + this.suvCameraBlend * 0.16;
+    const baseLookHeight =
+      THREE.MathUtils.lerp(2.18, 1.78, this.bikeCameraBlend) + this.suvCameraBlend * 0.16;
 
     const backDist = baseBack + this.smoothedSpeedRatio * 0.42;
     const height = baseHeight + this.smoothedSpeedRatio * 0.08;
@@ -99,12 +109,19 @@ export class CameraRig {
     this.smoothedRight.crossVectors(this.smoothedForward, this.smoothedUp).normalize();
     this.smoothedUp.crossVectors(this.smoothedRight, this.smoothedForward).normalize();
 
-    const maxSpd = state.vehicleType === 'bike' ? PHYSICS.BIKE_MAX_SPEED : PHYSICS.MAX_SPEED;
+    const maxSpd =
+      state.vehicleType === 'bike'
+        ? PHYSICS.BIKE_MAX_SPEED
+        : state.vehicleType === 'mghs'
+          ? PHYSICS.MGHS_MAX_SPEED
+          : PHYSICS.MAX_SPEED;
     const speedRatio = THREE.MathUtils.clamp(state.speedAbs / maxSpd, 0, 1);
     this.smoothedSpeedRatio += (speedRatio - this.smoothedSpeedRatio) * (1 - Math.exp(-5.0 * clampedDt));
 
     const targetBikeBlend = state.vehicleType === 'bike' ? 1 : 0;
+    const targetSuvBlend = state.vehicleType === 'mghs' ? 1 : 0;
     this.bikeCameraBlend += (targetBikeBlend - this.bikeCameraBlend) * (1 - Math.exp(-6.5 * clampedDt));
+    this.suvCameraBlend += (targetSuvBlend - this.suvCameraBlend) * (1 - Math.exp(-6.5 * clampedDt));
 
     // Gentle lateral showcase swing during drift
     const targetDriftSwing = state.isDrifting
