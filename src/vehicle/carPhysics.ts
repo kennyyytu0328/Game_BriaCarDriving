@@ -65,6 +65,7 @@ export class CarPhysics {
   private readonly tmpForward = new THREE.Vector3();
   private readonly tmpRight = new THREE.Vector3();
   private readonly tmpUp = new THREE.Vector3();
+  private readonly tmpDelta = new THREE.Vector3();
   private readonly tmpMat = new THREE.Matrix4();
   private readonly targetQuat = new THREE.Quaternion();
   private readonly smoothNormal = new THREE.Vector3(0, 1, 0);
@@ -281,14 +282,20 @@ export class CarPhysics {
 
     this.state.lateralOffset = lat;
 
-    // Snap car position cleanly onto the banked road plane
-    this.state.position
-      .copy(this.closest.position)
-      .addScaledVector(this.closest.right, lat)
-      .addScaledVector(this.closest.normal, 0.04);
+    // Smoothly snap ONLY height along road normal (and clamp lateral only if hitting guardrail)
+    // so longitudinal motion stays 100% jitter-free.
+    this.tmpDelta.subVectors(this.state.position, this.closest.position);
+    const normalOffset = this.tmpDelta.dot(this.closest.normal);
+    const desiredNormalCorrection = 0.04 - normalOffset;
+    this.state.position.addScaledVector(this.closest.normal, desiredNormalCorrection);
+
+    const lateralCorrection = lat - this.closest.lateralOffset;
+    if (Math.abs(lateralCorrection) > 1e-5) {
+      this.state.position.addScaledVector(this.closest.right, lateralCorrection);
+    }
 
     // Smoothly align road surface normal
-    this.smoothNormal.lerp(this.closest.normal, Math.min(1, clampedDt * 10)).normalize();
+    this.smoothNormal.lerp(this.closest.normal, Math.min(1, clampedDt * 8)).normalize();
 
     // Update final state metrics
     const finalForwardSpeed = this.state.velocity.dot(this.tmpForward);

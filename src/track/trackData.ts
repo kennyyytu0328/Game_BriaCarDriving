@@ -160,33 +160,69 @@ export function createTrackData(): TrackData {
     });
   }
 
-  // Scratch vector for findClosest (avoiding per-frame allocation)
+  // Scratch vectors for findClosest (avoiding per-frame allocation)
   const delta = new THREE.Vector3();
+  const segVec = new THREE.Vector3();
+  const projA = new THREE.Vector3();
+  const projB = new THREE.Vector3();
+
+  function projectToSegment(
+    idxA: number,
+    idxB: number,
+    worldPos: THREE.Vector3,
+    outPos: THREE.Vector3
+  ): { along: number; distSq: number } {
+    const a = samples[idxA].position;
+    const b = samples[idxB].position;
+    segVec.subVectors(b, a);
+    const lenSq = segVec.lengthSq();
+    delta.subVectors(worldPos, a);
+    const along = lenSq > 1e-6 ? THREE.MathUtils.clamp(delta.dot(segVec) / lenSq, 0, 1) : 0;
+    outPos.copy(a).addScaledVector(segVec, along);
+    return { along, distSq: outPos.distanceToSquared(worldPos) };
+  }
 
   function fillFromSample(
     idx: number,
     worldPos: THREE.Vector3,
     out: ClosestTrackResult
   ): void {
-    const s = samples[idx];
+    const prevIdx = (idx - 1 + TRACK_SAMPLES) % TRACK_SAMPLES;
     const nextIdx = (idx + 1) % TRACK_SAMPLES;
-    const sNext = samples[nextIdx];
 
-    delta.subVectors(worldPos, s.position);
-    const segLen = s.position.distanceTo(sNext.position);
-    const along = THREE.MathUtils.clamp(delta.dot(s.tangent) / Math.max(segLen, 0.001), 0, 1);
+    // Evaluate both adjacent segments [prev, idx] and [idx, next] for C0-continuous projection
+    const prevRes = projectToSegment(prevIdx, idx, worldPos, projA);
+    const nextRes = projectToSegment(idx, nextIdx, worldPos, projB);
 
-    out.sampleIndex = idx;
-    out.t = (idx + along) / TRACK_SAMPLES;
-    out.position.lerpVectors(s.position, sNext.position, along);
-    out.tangent.lerpVectors(s.tangent, sNext.tangent, along).normalize();
-    out.right.lerpVectors(s.right, sNext.right, along).normalize();
-    out.normal.lerpVectors(s.normal, sNext.normal, along).normalize();
-    out.curvature = THREE.MathUtils.lerp(s.curvature, sNext.curvature, along);
+    let idxA: number;
+    let idxB: number;
+    let along: number;
+    if (prevRes.distSq < nextRes.distSq) {
+      idxA = prevIdx;
+      idxB = idx;
+      along = prevRes.along;
+      out.position.copy(projA);
+      out.distanceSq = prevRes.distSq;
+    } else {
+      idxA = idx;
+      idxB = nextIdx;
+      along = nextRes.along;
+      out.position.copy(projB);
+      out.distanceSq = nextRes.distSq;
+    }
+
+    const sA = samples[idxA];
+    const sB = samples[idxB];
+
+    out.sampleIndex = idxA;
+    out.t = ((idxA + along) / TRACK_SAMPLES) % 1;
+    out.tangent.lerpVectors(sA.tangent, sB.tangent, along).normalize();
+    out.right.lerpVectors(sA.right, sB.right, along).normalize();
+    out.normal.lerpVectors(sA.normal, sB.normal, along).normalize();
+    out.curvature = THREE.MathUtils.lerp(sA.curvature, sB.curvature, along);
 
     delta.subVectors(worldPos, out.position);
     out.lateralOffset = delta.dot(out.right);
-    out.distanceSq = delta.lengthSq();
   }
 
   function findClosest(

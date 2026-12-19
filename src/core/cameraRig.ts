@@ -4,18 +4,22 @@ import { CarState, PHYSICS } from '../vehicle/carPhysics';
 export class CameraRig {
   public readonly camera: THREE.PerspectiveCamera;
 
-  private readonly currentPos = new THREE.Vector3();
-  private readonly currentLook = new THREE.Vector3();
+  private readonly smoothedForward = new THREE.Vector3(0, 0, -1);
+  private readonly smoothedRight = new THREE.Vector3(1, 0, 0);
+  private readonly smoothedUp = new THREE.Vector3(0, 1, 0);
+  private readonly worldUp = new THREE.Vector3(0, 1, 0);
   private readonly desiredPos = new THREE.Vector3();
   private readonly desiredLook = new THREE.Vector3();
   private readonly upVec = new THREE.Vector3(0, 1, 0);
 
   private shakeMagnitude = 0;
   private currentRoll = 0;
+  private smoothedDriftSwing = 0;
+  private smoothedSpeedRatio = 0;
   private initialized = false;
 
   constructor(aspect: number) {
-    this.camera = new THREE.PerspectiveCamera(60, aspect, 0.3, 420);
+    this.camera = new THREE.PerspectiveCamera(56, aspect, 0.3, 420);
   }
 
   public resize(width: number, height: number): void {
@@ -24,33 +28,52 @@ export class CameraRig {
   }
 
   public snapToCar(state: CarState): void {
-    this.computeTargets(state);
-    this.currentPos.copy(this.desiredPos);
-    this.currentLook.copy(this.desiredLook);
-    this.camera.position.copy(this.currentPos);
-    this.camera.lookAt(this.currentLook);
+    this.smoothedForward.copy(state.forward).normalize();
+    this.smoothedUp.copy(state.up).lerp(this.worldUp, 0.55).normalize();
+    this.smoothedRight.crossVectors(this.smoothedForward, this.smoothedUp).normalize();
+    this.smoothedDriftSwing = 0;
+    this.smoothedSpeedRatio = THREE.MathUtils.clamp(state.speedAbs / PHYSICS.MAX_SPEED, 0, 1);
+    this.shakeMagnitude = 0;
+    this.currentRoll = 0;
+
+    this.applyRigTransform(state);
     this.initialized = true;
   }
 
-  private computeTargets(state: CarState): void {
-    // Behind car (-forward) + elevated chase height
-    const speedRatio = THREE.MathUtils.clamp(state.speedAbs / PHYSICS.MAX_SPEED, 0, 1);
-    const backDist = 6.2 + speedRatio * 1.15;
-    const height = 2.65 + speedRatio * 0.25;
-
-    // Slight lateral swing during drift to showcase the car's tail slide
-    const driftSwing = state.isDrifting ? -state.slipAngle * 2.1 : 0;
+  private applyRigTransform(state: CarState): void {
+    // Anchor camera directly to car position using damped heading basis:
+    // eliminates high-speed trailing lag so the car never shrinks or drifts upward!
+    const backDist = 5.45 + this.smoothedSpeedRatio * 0.45;
+    const height = 2.02 + this.smoothedSpeedRatio * 0.08;
 
     this.desiredPos
       .copy(state.position)
-      .addScaledVector(state.forward, -backDist)
-      .addScaledVector(state.up, height)
-      .addScaledVector(state.right, driftSwing);
+      .addScaledVector(this.smoothedForward, -backDist)
+      .addScaledVector(this.smoothedUp, height)
+      .addScaledVector(this.smoothedRight, this.smoothedDriftSwing);
 
+    // Look ahead slightly above car roof height so the Foxtron Bria stays framed
+    // cleanly in the lower-center (~70% down from top) at all speeds.
+    const lookAhead = 12.5;
+    const lookHeight = 2.18 + this.smoothedSpeedRatio * 0.22;
     this.desiredLook
       .copy(state.position)
-      .addScaledVector(state.forward, 8.5)
-      .addScaledVector(state.up, 1.15);
+      .addScaledVector(this.smoothedForward, lookAhead)
+      .addScaledVector(this.smoothedUp, lookHeight);
+
+    this.camera.position.copy(this.desiredPos);
+    if (this.shakeMagnitude > 0.002) {
+      this.camera.position.x += (Math.random() - 0.5) * this.shakeMagnitude;
+      this.camera.position.y += (Math.random() - 0.5) * this.shakeMagnitude;
+    }
+
+    this.upVec
+      .copy(this.worldUp)
+      .multiplyScalar(Math.cos(this.currentRoll))
+      .addScaledVector(this.smoothedRight, Math.sin(this.currentRoll))
+      .normalize();
+    this.camera.up.copy(this.upVec);
+    this.camera.lookAt(this.desiredLook);
   }
 
   public update(dt: number, state: CarState): void {
@@ -60,43 +83,46 @@ export class CameraRig {
     }
 
     const clampedDt = Math.min(dt, 0.05);
-    this.computeTargets(state);
 
-    // Smooth camera lag / damping
-    const posLerp = 1 - Math.exp(-7.5 * clampedDt);
-    const lookLerp = 1 - Math.exp(-11.0 * clampedDt);
-    this.currentPos.lerp(this.desiredPos, posLerp);
-    this.currentLook.lerp(this.desiredLook, lookLerp);
+    // Smooth heading & road pitch (gives fluid corner follow without longitudinal lag)
+    const dirLerp = 1 - Math.exp(-8.5 * clampedDt);
+    this.smoothedForward.lerp(state.forward, dirLerp).normalize();
 
-    // Trigger collision shake
-    if (state.collisionImpact > 0.05) {
-      this.shakeMagnitude = Math.max(this.shakeMagnitude, state.collisionImpact * 0.45);
-    }
-    this.shakeMagnitude = Math.max(0, this.shakeMagnitude - clampedDt * 1.8);
+    // Blend car slope normal with worldUp so crests/dips feel natural without pitching the car off-center
+    const targetUp = this.upVec.copy(state.up).lerp(this.worldUp, 0.55).normalize();
+    this.smoothedUp.lerp(targetUp, 1 - Math.exp(-6.0 * clampedDt)).normalize();
+    this.smoothedRight.crossVectors(this.smoothedForward, this.smoothedUp).normalize();
+    this.smoothedUp.crossVectors(this.smoothedRight, this.smoothedForward).normalize();
 
-    // Apply position + shake
-    this.camera.position.copy(this.currentPos);
-    if (this.shakeMagnitude > 0.002) {
-      this.camera.position.x += (Math.random() - 0.5) * this.shakeMagnitude;
-      this.camera.position.y += (Math.random() - 0.5) * this.shakeMagnitude;
-    }
-
-    // Dynamic FOV broadening with speed
     const speedRatio = THREE.MathUtils.clamp(state.speedAbs / PHYSICS.MAX_SPEED, 0, 1);
-    const targetFov = 60 + speedRatio * 17 + (state.isDrifting ? 2.5 : 0);
-    if (Math.abs(this.camera.fov - targetFov) > 0.05) {
-      this.camera.fov += (targetFov - this.camera.fov) * Math.min(1, clampedDt * 6);
+    this.smoothedSpeedRatio += (speedRatio - this.smoothedSpeedRatio) * (1 - Math.exp(-5.0 * clampedDt));
+
+    // Gentle lateral showcase swing during drift
+    const targetDriftSwing = state.isDrifting
+      ? THREE.MathUtils.clamp(-state.slipAngle * 1.45, -0.85, 0.85)
+      : 0;
+    this.smoothedDriftSwing +=
+      (targetDriftSwing - this.smoothedDriftSwing) * (1 - Math.exp(-6.5 * clampedDt));
+
+    // Collision shake
+    if (state.collisionImpact > 0.05) {
+      this.shakeMagnitude = Math.max(this.shakeMagnitude, state.collisionImpact * 0.35);
+    }
+    this.shakeMagnitude = Math.max(0, this.shakeMagnitude - clampedDt * 2.0);
+
+    // Subtle dynamic FOV (56° -> 64°) so speed feels exciting without shrinking the car
+    const targetFov = 56 + this.smoothedSpeedRatio * 7.5 + (state.isDrifting ? 1.5 : 0);
+    if (Math.abs(this.camera.fov - targetFov) > 0.03) {
+      this.camera.fov += (targetFov - this.camera.fov) * (1 - Math.exp(-6.0 * clampedDt));
       this.camera.updateProjectionMatrix();
     }
 
-    // Slight horizon tilt on drift
+    // Subtle horizon tilt on drift
     const targetRoll = state.isDrifting
-      ? THREE.MathUtils.clamp(-state.slipAngle * 0.09, -0.055, 0.055)
+      ? THREE.MathUtils.clamp(-state.slipAngle * 0.075, -0.045, 0.045)
       : 0;
-    this.currentRoll += (targetRoll - this.currentRoll) * Math.min(1, clampedDt * 5);
+    this.currentRoll += (targetRoll - this.currentRoll) * (1 - Math.exp(-6.0 * clampedDt));
 
-    this.upVec.set(Math.sin(this.currentRoll), Math.cos(this.currentRoll), 0);
-    this.camera.up.copy(this.upVec);
-    this.camera.lookAt(this.currentLook);
+    this.applyRigTransform(state);
   }
 }
