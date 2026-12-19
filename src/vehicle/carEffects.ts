@@ -4,8 +4,8 @@ import { CarModelOptions, CarRig, createFoxtronBriaRig } from './carModel';
 import { CarState } from './carPhysics';
 
 export const BRIA_COLORS = {
-  WHITE: 0xf2f4f7, // 預設照片白
-  DEEP_GREEN: 0x264234, // 深綠塗裝
+  SAGE_MINT: 0xa7c4b5, // 實車照鼠尾草薄荷綠（預設）
+  WHITE: 0xf2f4f7, // 極光白
 } as const;
 
 interface SmokeParticle {
@@ -25,7 +25,7 @@ interface SmokeParticle {
 export class CarVisualController {
   public readonly rig: CarRig;
 
-  private isDeepGreen = false;
+  private isWhitePaint = false;
   private glbOverrideGroup: THREE.Group | null = null;
   private glbFrontWheels: THREE.Object3D[] = [];
   private glbAllWheels: THREE.Object3D[] = [];
@@ -53,7 +53,7 @@ export class CarVisualController {
 
   constructor(scene: THREE.Scene, options?: CarModelOptions) {
     this.rig = createFoxtronBriaRig({
-      bodyColor: BRIA_COLORS.WHITE,
+      bodyColor: BRIA_COLORS.SAGE_MINT,
       ...options,
     });
     this.rig.root.name = 'FoxtronBria';
@@ -105,13 +105,13 @@ export class CarVisualController {
   }
 
   /**
-   * Toggle between default white and deep green paint (bound to Key C).
+   * Toggle between signature Sage Mint (photo color) and Pearl White (bound to Key C).
    * Returns the human-readable label of the active paint.
    */
   public togglePaintColor(): string {
-    this.isDeepGreen = !this.isDeepGreen;
-    this.rig.setBodyColor(this.isDeepGreen ? BRIA_COLORS.DEEP_GREEN : BRIA_COLORS.WHITE);
-    return this.isDeepGreen ? '深綠塗裝' : '極光白';
+    this.isWhitePaint = !this.isWhitePaint;
+    this.rig.setBodyColor(this.isWhitePaint ? BRIA_COLORS.WHITE : BRIA_COLORS.SAGE_MINT);
+    return this.isWhitePaint ? '極光白' : '鼠尾草薄荷綠';
   }
 
   /**
