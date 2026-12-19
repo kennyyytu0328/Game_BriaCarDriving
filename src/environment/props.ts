@@ -303,12 +303,13 @@ export function buildRoadsideProps(track: TrackData): THREE.Group {
   // 2. Taiwanese Route 9 Kilometer Stone Markers (台9線里程碑)
   const kmStoneGeo = new THREE.BoxGeometry(0.42, 1.05, 0.22);
   const kmSideMat = new THREE.MeshStandardMaterial({ color: 0xd8dfe4, roughness: 0.85 });
-  const kmStep = Math.floor(n / 10);
+  const kmCount = 16;
+  const kmStep = Math.floor(n / kmCount);
 
-  for (let k = 0; k < 10; k++) {
-    const idx = (k * kmStep + 18) % n;
+  for (let k = 0; k < kmCount; k++) {
+    const idx = (k * kmStep + 24) % n;
     const s = samples[idx];
-    const kmNum = `${38 + k}K`;
+    const kmNum = `${32 + k}K`;
     const faceMat = new THREE.MeshStandardMaterial({
       map: createKmMarkerTexture(kmNum),
       roughness: 0.75,
