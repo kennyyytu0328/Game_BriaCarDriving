@@ -2,7 +2,10 @@
 <html lang="zh-TW">
   <head>
     <meta charset="UTF-8" />
-    <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no" />
+    <meta
+      name="viewport"
+      content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no, viewport-fit=cover"
+    />
     <title>Tai-9 Drift: 北宜九彎十八拐 3D</title>
     <style>
       * {
@@ -222,29 +225,40 @@
       }
 
       .controls-hint {
-        font-size: 12px;
+        font-size: 11px;
         color: #c5d3df;
-        line-height: 1.6;
+        line-height: 1.45;
+        padding: 7px 11px;
+        opacity: 0.86;
       }
 
       .controls-hint kbd {
         display: inline-block;
-        padding: 1px 6px;
+        padding: 1px 5px;
         margin: 0 2px;
         border-radius: 4px;
         background: rgba(255, 255, 255, 0.14);
         border: 1px solid rgba(255, 255, 255, 0.22);
         font-family: inherit;
-        font-size: 11px;
+        font-size: 10px;
         font-weight: 700;
         color: #fff;
       }
 
       .hud-actions {
         display: flex;
-        gap: 8px;
+        flex-wrap: wrap;
+        gap: 6px;
         margin-top: 8px;
         pointer-events: auto;
+      }
+
+      .hud-drawer {
+        display: contents;
+      }
+
+      .menu-toggle-btn {
+        display: none;
       }
 
       .hud-btn {
@@ -252,11 +266,12 @@
         color: #f3f6f9;
         border: 1px solid rgba(255, 255, 255, 0.22);
         border-radius: 6px;
-        padding: 5px 10px;
+        padding: 5px 9px;
         font-size: 12px;
         font-weight: 600;
         cursor: pointer;
         transition: background 0.15s ease;
+        white-space: nowrap;
       }
 
       .hud-btn:hover {
@@ -339,64 +354,384 @@
         font-variant-numeric: tabular-nums;
       }
 
-      /* Mobile Touch Controls */
+      /* Mobile Touch Controls (ergonomic corner clusters, transparent so car & road stay clear) */
       #mobile-controls {
         position: fixed;
-        inset: auto 0 18px 0;
+        left: max(12px, env(safe-area-inset-left));
+        right: max(12px, env(safe-area-inset-right));
+        bottom: max(12px, env(safe-area-inset-bottom));
         display: none;
         justify-content: space-between;
-        padding: 0 18px;
+        align-items: flex-end;
         pointer-events: none;
         z-index: 20;
       }
 
       .touch-group {
         display: flex;
-        gap: 10px;
+        align-items: flex-end;
+        gap: 8px;
         pointer-events: auto;
       }
 
+      .touch-right-cluster {
+        display: flex;
+        flex-direction: column;
+        align-items: flex-end;
+        gap: 8px;
+        pointer-events: auto;
+      }
+
+      .touch-pedal-row {
+        display: flex;
+        align-items: flex-end;
+        gap: 8px;
+      }
+
       .touch-btn {
-        width: 64px;
-        height: 64px;
+        width: 54px;
+        height: 54px;
         border-radius: 50%;
-        background: rgba(16, 25, 34, 0.68);
-        border: 2px solid rgba(255, 255, 255, 0.3);
-        color: #fff;
-        font-size: 15px;
+        background: rgba(12, 18, 26, 0.36);
+        border: 1.5px solid rgba(255, 255, 255, 0.34);
+        color: rgba(255, 255, 255, 0.92);
+        font-size: 14px;
         font-weight: 800;
         display: flex;
         align-items: center;
         justify-content: center;
-        backdrop-filter: blur(6px);
+        backdrop-filter: blur(4px);
+        -webkit-backdrop-filter: blur(4px);
+        box-shadow: 0 4px 12px rgba(0, 0, 0, 0.22);
+        transition: background 0.08s ease, border-color 0.08s ease, transform 0.08s ease;
       }
 
       .touch-btn.active {
-        background: rgba(255, 159, 28, 0.55);
+        background: rgba(255, 159, 28, 0.68);
         border-color: #ffd166;
+        transform: scale(0.95);
+      }
+
+      .touch-btn.gas {
+        width: 60px;
+        height: 60px;
+        border-color: rgba(46, 196, 182, 0.75);
+        background: rgba(14, 34, 34, 0.42);
+        font-size: 13px;
+      }
+
+      .touch-btn.brk {
+        width: 48px;
+        height: 48px;
+        border-color: rgba(239, 71, 111, 0.72);
+        background: rgba(34, 14, 20, 0.4);
+        font-size: 11px;
       }
 
       .touch-btn.drift {
-        border-color: rgba(255, 107, 53, 0.8);
-        font-size: 12px;
+        width: 46px;
+        height: 46px;
+        border-color: rgba(255, 107, 53, 0.78);
+        background: rgba(36, 20, 12, 0.4);
+        font-size: 10px;
       }
 
-      @media (pointer: coarse), (max-width: 820px) {
+      /* Mobile / Compact Responsive HUD: keep center & lower car viewport unobstructed! */
+      @media (pointer: coarse), (max-width: 860px), (max-height: 520px) {
+        .kb-only {
+          display: none;
+        }
+
         #mobile-controls {
           display: flex;
         }
+
         .controls-hint {
           display: none;
         }
-        #minimap {
-          width: 112px;
-          height: 112px;
-        }
+
         #hud {
-          padding: 12px;
+          padding: max(8px, env(safe-area-inset-top)) max(10px, env(safe-area-inset-right))
+            max(8px, env(safe-area-inset-bottom)) max(10px, env(safe-area-inset-left));
         }
+
+        .hud-top {
+          gap: 8px;
+          align-items: flex-start;
+        }
+
+        /* Compact translucent top-left telemetry + quick switcher */
+        .info-panel {
+          padding: 6px 9px;
+          border-radius: 10px;
+          background: rgba(12, 18, 25, 0.46);
+          border-color: rgba(255, 255, 255, 0.14);
+          backdrop-filter: blur(6px);
+          position: relative;
+        }
+
+        .title-badge {
+          gap: 6px;
+          margin-bottom: 4px;
+        }
+
+        .route-shield {
+          width: 22px;
+          height: 22px;
+          border-radius: 5px;
+          border-width: 1.5px;
+          font-size: 10px;
+          flex-shrink: 0;
+        }
+
+        .route-name {
+          font-size: 11px;
+          letter-spacing: 0.02em;
+        }
+
+        .route-sub {
+          display: none;
+        }
+
+        /* Single-line inline lap & time readout */
+        .timer-grid {
+          display: flex;
+          align-items: baseline;
+          gap: 6px;
+          flex-wrap: nowrap;
+        }
+
+        .timer-label {
+          font-size: 9px;
+        }
+
+        .timer-value {
+          font-size: 13px;
+        }
+
+        .best-row-item {
+          display: none;
+        }
+
+        .hud-actions {
+          margin-top: 5px;
+          gap: 5px;
+          align-items: center;
+          flex-wrap: nowrap;
+        }
+
+        .hud-btn {
+          padding: 3px 7px;
+          font-size: 11px;
+          border-radius: 5px;
+          background: rgba(255, 255, 255, 0.14);
+        }
+
+        .menu-toggle-btn {
+          display: inline-flex;
+          align-items: center;
+          justify-content: center;
+          min-width: 28px;
+        }
+
+        /* Collapsible settings drawer on mobile so 4 buttons don't block the road */
+        .hud-drawer {
+          display: none;
+          position: absolute;
+          top: calc(100% + 6px);
+          left: 0;
+          flex-direction: column;
+          gap: 5px;
+          min-width: 136px;
+          padding: 8px;
+          border-radius: 10px;
+          background: rgba(12, 18, 26, 0.84);
+          border: 1px solid rgba(255, 255, 255, 0.18);
+          backdrop-filter: blur(10px);
+          box-shadow: 0 8px 24px rgba(0, 0, 0, 0.45);
+          z-index: 30;
+        }
+
+        .hud-drawer.open {
+          display: flex;
+        }
+
+        .hud-drawer .hud-btn {
+          width: 100%;
+          text-align: left;
+          padding: 6px 9px;
+          font-size: 12px;
+        }
+
+        /* Ultra-compact minimap in top-right corner */
+        .minimap-wrap {
+          padding: 4px;
+          border-radius: 10px;
+          background: rgba(12, 18, 25, 0.42);
+        }
+
+        #minimap {
+          width: 68px;
+          height: 68px;
+          border-radius: 7px;
+          background: rgba(9, 14, 19, 0.42);
+        }
+
+        .minimap-caption {
+          display: none;
+        }
+
+        /* Move speedometer to a razor-slim top pill so it NEVER covers the car or stacks over pedals! */
         .hud-bottom {
-          margin-bottom: 78px;
+          display: contents;
+        }
+
+        #speedo-panel {
+          position: fixed;
+          top: max(8px, env(safe-area-inset-top));
+          left: 0;
+          right: 0;
+          margin: 0 auto;
+          width: fit-content;
+          min-width: 0;
+          padding: 5px 10px;
+          gap: 8px;
+          align-items: center;
+          border-radius: 999px;
+          background: rgba(12, 18, 25, 0.48);
+          border: 1px solid rgba(255, 255, 255, 0.15);
+          z-index: 12;
+        }
+
+        .gear-box {
+          width: 26px;
+          height: 26px;
+          border-radius: 6px;
+        }
+
+        .gear-label {
+          display: none;
+        }
+
+        .gear-value {
+          font-size: 14px;
+        }
+
+        .speed-block {
+          display: flex;
+          align-items: baseline;
+          gap: 4px;
+          flex-wrap: wrap;
+          max-width: 96px;
+        }
+
+        .speed-value {
+          font-size: 22px;
+          line-height: 1;
+        }
+
+        .speed-unit {
+          font-size: 9px;
+          letter-spacing: 0.06em;
+        }
+
+        .rpm-bar {
+          width: 100%;
+          height: 3px;
+          margin-top: 3px;
+        }
+
+        .total-drift {
+          display: none;
+        }
+
+        .checkpoint-toast {
+          top: 64px;
+          padding: 5px 14px;
+          font-size: 12px;
+        }
+
+        #drift-panel {
+          top: 96px;
+        }
+
+        .drift-score {
+          font-size: 24px;
+        }
+      }
+
+      /* Portrait phones: place compact speed pill neatly below top-right minimap so top bar never collides */
+      @media (max-width: 600px) and (orientation: portrait) {
+        #speedo-panel {
+          left: auto;
+          right: max(10px, env(safe-area-inset-right));
+          margin: 0;
+          top: calc(max(8px, env(safe-area-inset-top)) + 82px);
+          border-radius: 10px;
+          padding: 4px 8px;
+        }
+
+        .route-name {
+          display: none;
+        }
+
+        .title-badge {
+          margin-bottom: 0;
+        }
+
+        .info-panel {
+          display: flex;
+          flex-direction: column;
+          gap: 4px;
+        }
+
+        .info-top-row {
+          display: flex;
+          align-items: center;
+          gap: 6px;
+        }
+      }
+
+      /* Short landscape phones: tighten vertical spacing even further */
+      @media (max-height: 460px) and (orientation: landscape) {
+        .title-badge {
+          display: none;
+        }
+
+        .info-panel {
+          display: flex;
+          align-items: center;
+          gap: 8px;
+          padding: 4px 8px;
+        }
+
+        .hud-actions {
+          margin-top: 0;
+        }
+
+        #minimap {
+          width: 60px;
+          height: 60px;
+        }
+
+        .touch-btn {
+          width: 48px;
+          height: 48px;
+        }
+
+        .touch-btn.gas {
+          width: 56px;
+          height: 56px;
+        }
+
+        .touch-btn.brk {
+          width: 44px;
+          height: 44px;
+        }
+
+        .touch-btn.drift {
+          width: 42px;
+          height: 42px;
         }
       }
     </style>
@@ -417,27 +752,43 @@
 
       <div id="hud">
         <div class="hud-top">
-          <div class="panel">
-            <div class="title-badge">
-              <div class="route-shield">台9</div>
-              <div>
-                <div class="route-name">北宜公路・九彎十八拐</div>
-                <div class="route-sub">Tai-9 Drift: Bei-Yi Mountain Pass</div>
+          <div class="panel info-panel">
+            <div class="info-top-row">
+              <div class="title-badge">
+                <div class="route-shield">台9</div>
+                <div>
+                  <div class="route-name">北宜公路・九彎十八拐</div>
+                  <div class="route-sub">Tai-9 Drift: Bei-Yi Mountain Pass</div>
+                </div>
+              </div>
+              <div class="timer-grid">
+                <span class="timer-label">Lap</span>
+                <span id="lap-counter" class="timer-value">1</span>
+                <span class="timer-label">Time</span>
+                <span id="lap-time" class="timer-value">00:00.00</span>
+                <span class="timer-label best-row-item">Best</span>
+                <span id="best-time" class="timer-value best best-row-item">--:--.--</span>
               </div>
             </div>
-            <div class="timer-grid">
-              <span class="timer-label">Lap</span>
-              <span id="lap-counter" class="timer-value">1</span>
-              <span class="timer-label">Time</span>
-              <span id="lap-time" class="timer-value">00:00.00</span>
-              <span class="timer-label">Best</span>
-              <span id="best-time" class="timer-value best">--:--.--</span>
-            </div>
             <div class="hud-actions">
-              <button id="btn-vehicle" class="hud-btn" type="button">座駕: Bria (V)</button>
-              <button id="btn-bgm" class="hud-btn" type="button">BGM: Eurobeat (M)</button>
-              <button id="btn-audio" class="hud-btn" type="button">SFX: ON</button>
-              <button id="btn-reset" class="hud-btn" type="button">Reset (R)</button>
+              <button id="btn-vehicle" class="hud-btn" type="button">
+                座駕: Bria<span class="kb-only"> (V)</span>
+              </button>
+              <button id="btn-menu" class="hud-btn menu-toggle-btn" type="button" aria-label="設定選單">
+                ⚙
+              </button>
+              <div id="hud-drawer" class="hud-drawer">
+                <button id="btn-paint" class="hud-btn" type="button">
+                  塗裝<span class="kb-only"> (C)</span>
+                </button>
+                <button id="btn-bgm" class="hud-btn" type="button">
+                  BGM: Eurobeat<span class="kb-only"> (M)</span>
+                </button>
+                <button id="btn-audio" class="hud-btn" type="button">SFX: ON</button>
+                <button id="btn-reset" class="hud-btn" type="button">
+                  Reset<span class="kb-only"> (R)</span>
+                </button>
+              </div>
             </div>
           </div>
 
@@ -449,8 +800,8 @@
 
         <div class="hud-bottom">
           <div class="panel controls-hint">
-            <div><kbd>W</kbd>/<kbd>↑</kbd> Throttle &nbsp; <kbd>S</kbd>/<kbd>↓</kbd> Brake/Rev</div>
-            <div><kbd>A</kbd><kbd>D</kbd> / <kbd>←</kbd><kbd>→</kbd> Steer &nbsp; <kbd>Space</kbd> Drift &nbsp; <kbd>V</kbd> 切換座駕 &nbsp; <kbd>C</kbd> Paint &nbsp; <kbd>M</kbd> BGM &nbsp; <kbd>R</kbd> Reset</div>
+            <kbd>WASD</kbd>/<kbd>↑↓←→</kbd> 操控 &nbsp; <kbd>Space</kbd> 甩尾 &nbsp; <kbd>V</kbd> 座駕 &nbsp;
+            <kbd>C</kbd> 塗裝 &nbsp; <kbd>M</kbd> BGM &nbsp; <kbd>R</kbd> 重置
           </div>
 
           <div id="speedo-panel" class="panel">
@@ -470,13 +821,15 @@
 
       <div id="mobile-controls">
         <div class="touch-group">
-          <button class="touch-btn" data-control="left" type="button">◀</button>
-          <button class="touch-btn" data-control="right" type="button">▶</button>
+          <button class="touch-btn" data-control="left" type="button" aria-label="左轉">◀</button>
+          <button class="touch-btn" data-control="right" type="button" aria-label="右轉">▶</button>
         </div>
-        <div class="touch-group">
+        <div class="touch-right-cluster">
           <button class="touch-btn drift" data-control="handbrake" type="button">DRIFT</button>
-          <button class="touch-btn" data-control="brake" type="button">BRK</button>
-          <button class="touch-btn" data-control="throttle" type="button">GAS</button>
+          <div class="touch-pedal-row">
+            <button class="touch-btn brk" data-control="brake" type="button">BRK</button>
+            <button class="touch-btn gas" data-control="throttle" type="button">GAS</button>
+          </div>
         </div>
       </div>
     </div>

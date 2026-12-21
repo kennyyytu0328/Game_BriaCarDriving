@@ -18,14 +18,34 @@ export class CameraRig {
   private smoothedSpeedRatio = 0;
   private bikeCameraBlend = 0; // 0 = SUV/Car, 1 = GIANT Road Bike
   private suvCameraBlend = 0; // 0 = Bria/Bike, 1 = taller MG HS SUV
+  private viewportHeight = 800;
   private initialized = false;
 
-  constructor(aspect: number) {
-    this.camera = new THREE.PerspectiveCamera(56, aspect, 0.3, 420);
+  constructor(aspect: number, viewportHeight = 800) {
+    this.viewportHeight = Math.max(1, viewportHeight);
+    this.camera = new THREE.PerspectiveCamera(this.getBaseFov(aspect), aspect, 0.3, 420);
+  }
+
+  private getPortraitFactor(aspect: number): number {
+    // 0 on standard desktop landscape (>= 1.12), ramps smoothly to 1 on narrow mobile portrait (~0.5)
+    return THREE.MathUtils.clamp((1.12 - aspect) / 0.62, 0, 1);
+  }
+
+  private getCompactLandscapeFactor(): number {
+    // 1 on short mobile landscape screens (e.g. 844x390), 0 on desktop monitors
+    if (this.camera.aspect <= 1.12) return 0;
+    return THREE.MathUtils.clamp((540 - this.viewportHeight) / 140, 0, 1);
+  }
+
+  private getBaseFov(aspect: number): number {
+    // Widen vertical FOV on portrait phones so horizontal FOV shows the full car & both lanes
+    return 56 + this.getPortraitFactor(aspect) * 16;
   }
 
   public resize(width: number, height: number): void {
-    this.camera.aspect = width / Math.max(1, height);
+    this.viewportHeight = Math.max(1, height);
+    this.camera.aspect = width / this.viewportHeight;
+    this.camera.fov = this.getBaseFov(this.camera.aspect);
     this.camera.updateProjectionMatrix();
   }
 
@@ -52,13 +72,26 @@ export class CameraRig {
 
   private applyRigTransform(state: CarState): void {
     // Anchor camera directly to vehicle position using damped heading basis.
-    // Smoothly adapts framing closer for the GIANT road bike while keeping both vehicles lower-center!
+    // Smoothly adapts framing for vehicle size AND mobile portrait/landscape aspect ratios
+    // so the car stays unobstructed above thumb controls with full lane visibility.
+    const portrait = this.getPortraitFactor(this.camera.aspect);
+    const compactLandscape = this.getCompactLandscapeFactor();
+
     const baseBack =
-      THREE.MathUtils.lerp(5.45, 3.45, this.bikeCameraBlend) + this.suvCameraBlend * 0.35;
+      THREE.MathUtils.lerp(5.45, 3.45, this.bikeCameraBlend) +
+      this.suvCameraBlend * 0.35 +
+      portrait * 1.45 +
+      compactLandscape * 0.35;
     const baseHeight =
-      THREE.MathUtils.lerp(2.02, 1.72, this.bikeCameraBlend) + this.suvCameraBlend * 0.16;
+      THREE.MathUtils.lerp(2.02, 1.72, this.bikeCameraBlend) +
+      this.suvCameraBlend * 0.16 +
+      portrait * 0.42 +
+      compactLandscape * 0.1;
     const baseLookHeight =
-      THREE.MathUtils.lerp(2.18, 1.78, this.bikeCameraBlend) + this.suvCameraBlend * 0.16;
+      THREE.MathUtils.lerp(2.18, 1.78, this.bikeCameraBlend) +
+      this.suvCameraBlend * 0.16 -
+      portrait * 0.65 -
+      compactLandscape * 0.14;
 
     const backDist = baseBack + this.smoothedSpeedRatio * 0.42;
     const height = baseHeight + this.smoothedSpeedRatio * 0.08;
@@ -136,8 +169,9 @@ export class CameraRig {
     }
     this.shakeMagnitude = Math.max(0, this.shakeMagnitude - clampedDt * 2.0);
 
-    // Subtle dynamic FOV (56° -> 64°) so speed feels exciting without shrinking the car
-    const targetFov = 56 + this.smoothedSpeedRatio * 7.5 + (state.isDrifting ? 1.5 : 0);
+    // Subtle dynamic FOV (widens smoothly with speed & adapts base FOV to portrait aspect)
+    const targetFov =
+      this.getBaseFov(this.camera.aspect) + this.smoothedSpeedRatio * 7.5 + (state.isDrifting ? 1.5 : 0);
     if (Math.abs(this.camera.fov - targetFov) > 0.03) {
       this.camera.fov += (targetFov - this.camera.fov) * (1 - Math.exp(-6.0 * clampedDt));
       this.camera.updateProjectionMatrix();

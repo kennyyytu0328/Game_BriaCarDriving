@@ -96,7 +96,7 @@ function initGame(): void {
   // 4. Vehicle Physics, Foxtron Bria Model (default white) & Chase Camera
   const carPhysics = new CarPhysics(track);
   const carVisual = new CarVisualController(scene);
-  const cameraRig = new CameraRig(window.innerWidth / window.innerHeight);
+  const cameraRig = new CameraRig(window.innerWidth / window.innerHeight, window.innerHeight);
   cameraRig.snapToCar(carPhysics.state);
 
   // Reserved drop-in GLB replacement hook (accessible in console or future asset loader)
@@ -113,12 +113,24 @@ function initGame(): void {
   window.addEventListener('pointerdown', unlockAudio, { once: true });
 
   // UI action buttons
+  const drawerEl = document.getElementById('hud-drawer');
+  const menuBtn = document.getElementById('btn-menu') as HTMLButtonElement | null;
+  if (menuBtn && drawerEl) {
+    menuBtn.addEventListener('click', (e) => {
+      e.stopPropagation();
+      drawerEl.classList.toggle('open');
+    });
+    canvas.addEventListener('pointerdown', () => {
+      drawerEl.classList.remove('open');
+    });
+  }
+
   const vehicleBtn = document.getElementById('btn-vehicle') as HTMLButtonElement | null;
   const switchVehicle = () => {
     const nextType = carVisual.toggleVehicle();
     carPhysics.setVehicleType(nextType);
     if (vehicleBtn) {
-      vehicleBtn.textContent = `座駕: ${carVisual.getVehicleLabel()} (V)`;
+      vehicleBtn.innerHTML = `座駕: ${carVisual.getVehicleLabel()}<span class="kb-only"> (V)</span>`;
     }
     hud.showToast(`切換座駕：${carVisual.getVehicleLabel()}`, 1.6);
   };
@@ -126,10 +138,18 @@ function initGame(): void {
     vehicleBtn.addEventListener('click', switchVehicle);
   }
 
+  const paintBtn = document.getElementById('btn-paint') as HTMLButtonElement | null;
+  if (paintBtn) {
+    paintBtn.addEventListener('click', () => {
+      const paintLabel = carVisual.togglePaintColor();
+      hud.showToast(`塗裝切換：${paintLabel}`, 1.4);
+    });
+  }
+
   const bgmBtn = document.getElementById('btn-bgm') as HTMLButtonElement | null;
   const syncBgmButton = () => {
     if (bgmBtn) {
-      bgmBtn.textContent = `BGM: ${audioEngine.bgm.getTrackLabel()} (M)`;
+      bgmBtn.innerHTML = `BGM: ${audioEngine.bgm.getTrackLabel()}<span class="kb-only"> (M)</span>`;
     }
   };
   if (bgmBtn) {
@@ -153,6 +173,7 @@ function initGame(): void {
   if (resetBtn) {
     resetBtn.addEventListener('click', () => {
       inputManager.triggerReset();
+      drawerEl?.classList.remove('open');
     });
   }
 

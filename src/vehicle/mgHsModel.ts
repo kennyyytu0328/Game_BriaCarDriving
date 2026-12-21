@@ -150,16 +150,62 @@ function createHeadlightTexture(isRight: boolean): THREE.CanvasTexture {
 }
 
 /**
- * High-detail MG HS Split Smoked 3D LED Taillight texture (Photo 3 signature!):
- * Deep ruby-smoked lens housing with sharp twin-blade segmented crimson LED light guides
- * and crisp horizontal lower clear/amber turn-signal strip.
+ * Silhouette height profile of the authentic MG HS split 3D LED taillight
+ * in normalized coordinates:
+ * - nx = 0: pointed inner wedge tip (tailgate center side)
+ * - nx = 0.49: tailgate split seam (lower edge steps downward into outer belly)
+ * - nx = 1: rounded outer corner wrapping onto rear quarter fender
+ * - ny = 0: bottom of outer lower belly, ny = 1: top of outer upper crest
  */
-function createMgTaillightTextures(isRight: boolean): {
+const MG_TAILLIGHT_PROFILE_KNOTS: ReadonlyArray<[number, number, number]> = [
+  // [nx, yBot, yTop]
+  [0.0, 0.50, 0.55],
+  [0.04, 0.37, 0.65],
+  [0.11, 0.25, 0.73],
+  [0.26, 0.21, 0.81],
+  [0.46, 0.17, 0.89],
+  [0.52, 0.10, 0.91],
+  [0.58, 0.03, 0.94],
+  [0.74, 0.02, 0.98],
+  [0.86, 0.09, 0.99],
+  [0.94, 0.24, 0.92],
+  [0.985, 0.42, 0.78],
+  [1.0, 0.56, 0.64],
+];
+
+function evalMgTaillightProfile(nx: number): { yBot: number; yTop: number } {
+  const clamped = THREE.MathUtils.clamp(nx, 0, 1);
+  const knots = MG_TAILLIGHT_PROFILE_KNOTS;
+  for (let i = 0; i < knots.length - 1; i++) {
+    const [x0, b0, t0] = knots[i];
+    const [x1, b1, t1] = knots[i + 1];
+    if (clamped <= x1 || i === knots.length - 2) {
+      const u = THREE.MathUtils.clamp((clamped - x0) / Math.max(1e-6, x1 - x0), 0, 1);
+      // Smoothstep blending avoids sharp kinks while preventing spline overshoot
+      const s = u * u * (3 - 2 * u);
+      return {
+        yBot: b0 + (b1 - b0) * s,
+        yTop: t0 + (t1 - t0) * s,
+      };
+    }
+  }
+  return { yBot: 0.56, yTop: 0.64 };
+}
+
+/**
+ * High-detail MG HS Split Smoked 3D LED Taillight texture (canonical inner->outer layout):
+ * - u = 0 (left): pointed inner tailgate tip with twin parallel glowing horizontal LED blades
+ * - u = 0.49: crisp dark tailgate split seam
+ * - u = 0.50..0.88: sweeping upper & lower S-wave arms merging into a wide bright slanted
+ *   vertical inner pillar + parallel tall outer curved vertical LED blade (signature MG HS look!)
+ * - Lower outer belly: sleek thin pale-silver reverse/indicator strip nestled under the crimson rim
+ */
+function createMgTaillightTextures(): {
   map: THREE.CanvasTexture;
   emissiveMap: THREE.CanvasTexture;
 } {
-  const w = 384;
-  const h = 160;
+  const w = 640;
+  const h = 288;
 
   const base = document.createElement('canvas');
   base.width = w;
@@ -171,66 +217,457 @@ function createMgTaillightTextures(isRight: boolean): {
   em.height = h;
   const ectx = em.getContext('2d')!;
 
-  // Smoked ruby-black outer lens housing
-  ctx.fillStyle = '#1a0a0d';
+  const X = (u: number) => u * w;
+  const Y = (vImg: number) => vImg * h;
+
+  // Deep smoked ruby-black translucent polycarbonate lens base
+  const bgGrad = ctx.createLinearGradient(0, 0, 0, h);
+  bgGrad.addColorStop(0.0, '#1c0307');
+  bgGrad.addColorStop(0.45, '#3b070e');
+  bgGrad.addColorStop(0.85, '#260408');
+  bgGrad.addColorStop(1.0, '#140205');
+  ctx.fillStyle = bgGrad;
   ctx.fillRect(0, 0, w, h);
+
   ectx.fillStyle = '#000000';
   ectx.fillRect(0, 0, w, h);
 
-  const drawSide = (target: CanvasRenderingContext2D, isEmissive: boolean) => {
+  // Warm internal ruby polycarbonate glow spill around the LED light guides
+  const addRubySpill = (
+    target: CanvasRenderingContext2D,
+    cx: number,
+    cy: number,
+    rx: number,
+    ry: number,
+    alpha: number
+  ) => {
     target.save();
-    if (isRight) {
-      target.translate(w, 0);
-      target.scale(-1, 1);
-    }
-
-    // Outer thick sculpted crimson LED C-blade signature
-    target.fillStyle = isEmissive ? '#ff2020' : '#ff2e2e';
+    target.translate(cx, cy);
+    target.scale(1, ry / rx);
+    const g = target.createRadialGradient(0, 0, rx * 0.08, 0, 0, rx);
+    g.addColorStop(0, `rgba(210, 14, 22, ${alpha})`);
+    g.addColorStop(0.55, `rgba(128, 6, 14, ${alpha * 0.55})`);
+    g.addColorStop(1, 'rgba(30, 2, 6, 0)');
+    target.fillStyle = g;
     target.beginPath();
-    target.moveTo(16, 26);
-    target.lineTo(w - 20, 42);
-    target.lineTo(w - 30, 62);
-    target.lineTo(36, 48);
-    target.lineTo(36, 118);
-    target.lineTo(w - 75, 114);
-    target.lineTo(w - 86, 132);
-    target.lineTo(16, 134);
-    target.closePath();
+    target.arc(0, 0, rx, 0, Math.PI * 2);
     target.fill();
-
-    // Inner glowing 3D segmented vertical crystal blocks (exact MG HS rear signature!)
-    target.fillStyle = isEmissive ? '#ff3828' : '#ff4d3b';
-    for (let i = 0; i < 4; i++) {
-      const bx = 56 + i * 54;
-      const by = 56 + i * 3;
-      const bh = 52 - i * 4;
-      target.beginPath();
-      target.roundRect(bx, by, 34, bh, 6);
-      target.fill();
-    }
-
-    // Sleek lower clear/silver reverse & amber indicator bar
-    target.fillStyle = isEmissive ? '#3a2a14' : '#c8cfd6';
-    target.fillRect(58, 124, 178, 16);
-
-    // Smoked glossy border framing the cluster
-    if (!isEmissive) {
-      target.strokeStyle = '#0b0c0e';
-      target.lineWidth = 10;
-      target.strokeRect(5, 5, w - 10, h - 10);
-    }
-
     target.restore();
   };
+  addRubySpill(ctx, X(0.28), Y(0.50), w * 0.27, h * 0.30, 0.85);
+  addRubySpill(ctx, X(0.70), Y(0.46), w * 0.25, h * 0.44, 0.95);
+  addRubySpill(ctx, X(0.90), Y(0.46), w * 0.14, h * 0.36, 0.65);
+  // Subtle warm ruby internal lens spill in emissive map so housing feels translucent
+  addRubySpill(ectx, X(0.28), Y(0.50), w * 0.24, h * 0.26, 0.22);
+  addRubySpill(ectx, X(0.70), Y(0.46), w * 0.22, h * 0.38, 0.28);
 
-  drawSide(ctx, false);
-  drawSide(ectx, true);
+  // Subtle internal dark-red optical reflector grooves in upper tailgate & center outer pocket
+  ctx.strokeStyle = 'rgba(155, 16, 24, 0.48)';
+  ctx.lineWidth = 4;
+  for (let i = 0; i < 4; i++) {
+    const ux = 0.16 + i * 0.08;
+    ctx.beginPath();
+    ctx.moveTo(X(ux), Y(0.35));
+    ctx.lineTo(X(ux + 0.045), Y(0.24));
+    ctx.stroke();
+  }
+  // 3 subtle horizontal dark-crimson stepped gill fins inside the recessed pocket between the outer arms
+  for (let i = 0; i < 3; i++) {
+    const gy = Y(0.435 + i * 0.052);
+    const gw = w * (0.115 - i * 0.01);
+    ctx.fillStyle = 'rgba(180, 16, 24, 0.65)';
+    ctx.beginPath();
+    ctx.roundRect(X(0.508), gy, gw, 7, 3);
+    ctx.fill();
+
+    ectx.fillStyle = 'rgba(92, 6, 10, 0.5)';
+    ectx.beginPath();
+    ectx.roundRect(X(0.508), gy, gw, 7, 3);
+    ectx.fill();
+  }
+
+  // Helper to paint multi-pass luminous automotive LED strokes on both albedo and emissive maps
+  const drawLedStroke = (
+    trace: (c: CanvasRenderingContext2D) => void,
+    widthPx: number,
+    coreScale = 0.42
+  ) => {
+    const passes: Array<{
+      target: CanvasRenderingContext2D;
+      color: string;
+      width: number;
+      blur: number;
+    }> = [
+      { target: ctx, color: 'rgba(215, 10, 18, 0.52)', width: widthPx * 2.15, blur: 10 },
+      { target: ctx, color: '#ff1b1c', width: widthPx, blur: 2 },
+      { target: ctx, color: '#ff5d3b', width: widthPx * 0.62, blur: 0 },
+      { target: ctx, color: '#ff9c78', width: Math.max(2, widthPx * coreScale), blur: 0 },
+      { target: ectx, color: 'rgba(180, 8, 12, 0.36)', width: widthPx * 1.9, blur: 8 },
+      { target: ectx, color: '#ff1818', width: widthPx, blur: 1 },
+      { target: ectx, color: '#ff5230', width: widthPx * 0.55, blur: 0 },
+      { target: ectx, color: '#ff7d56', width: Math.max(2, widthPx * coreScale * 0.85), blur: 0 },
+    ];
+    for (const p of passes) {
+      p.target.save();
+      p.target.lineCap = 'round';
+      p.target.lineJoin = 'round';
+      p.target.strokeStyle = p.color;
+      p.target.lineWidth = p.width;
+      p.target.shadowColor = p.color;
+      p.target.shadowBlur = p.blur;
+      p.target.beginPath();
+      trace(p.target);
+      p.target.stroke();
+      p.target.restore();
+    }
+  };
+
+  // Helper to paint filled glowing 3D LED light-guide blades (for the bold wide vertical pillars)
+  const drawLedPolygon = (
+    traceOuter: (c: CanvasRenderingContext2D) => void,
+    traceInnerCore: (c: CanvasRenderingContext2D) => void
+  ) => {
+    for (const isEm of [false, true]) {
+      const t = isEm ? ectx : ctx;
+      t.save();
+      t.shadowColor = isEm ? '#cc0a10' : '#e00e16';
+      t.shadowBlur = 16;
+      t.fillStyle = isEm ? '#ff1c1c' : '#ff2424';
+      t.beginPath();
+      traceOuter(t);
+      t.closePath();
+      t.fill();
+
+      // Hot glowing inner gradient core
+      t.shadowBlur = 6;
+      t.fillStyle = isEm ? '#ff5c3c' : '#ff7a5c';
+      t.beginPath();
+      traceInnerCore(t);
+      t.closePath();
+      t.fill();
+      t.restore();
+    }
+  };
+
+  // 1. INNER TAILGATE TWIN PARALLEL HORIZONTAL LED BLADES (u = 0.045..0.474)
+  // Upper horizontal LED blade
+  drawLedStroke((c) => {
+    c.moveTo(X(0.045), Y(0.425));
+    c.quadraticCurveTo(X(0.255), Y(0.422), X(0.472), Y(0.422));
+  }, 14.5);
+
+  // Lower horizontal LED blade (parallel, crisp dark ruby gap between them)
+  drawLedStroke((c) => {
+    c.moveTo(X(0.095), Y(0.585));
+    c.quadraticCurveTo(X(0.275), Y(0.600), X(0.472), Y(0.618));
+  }, 15.0);
+
+  // 2. OUTER QUARTER-PANEL SWEEPING UPPER & LOWER S-WAVE ARMS (u = 0.498..0.69)
+  // Upper S-wave sweeping up from tailgate seam right into top of wide inner vertical pillar
+  drawLedStroke((c) => {
+    c.moveTo(X(0.498), Y(0.405));
+    c.bezierCurveTo(X(0.560), Y(0.388), X(0.605), Y(0.225), X(0.688), Y(0.170));
+  }, 15.5);
+
+  // Lower wave sweeping down-right from tailgate seam into bottom of wide inner vertical pillar
+  drawLedStroke((c) => {
+    c.moveTo(X(0.498), Y(0.622));
+    c.bezierCurveTo(X(0.560), Y(0.665), X(0.612), Y(0.708), X(0.665), Y(0.706));
+  }, 15.5);
+
+  // 3. WIDE INNER SLANTED VERTICAL PILLAR (Signature MG HS bold glowing 3D rib!)
+  drawLedPolygon(
+    (c) => {
+      c.moveTo(X(0.666), Y(0.160));
+      c.quadraticCurveTo(X(0.708), Y(0.138), X(0.740), Y(0.165));
+      c.quadraticCurveTo(X(0.722), Y(0.445), X(0.694), Y(0.718));
+      c.quadraticCurveTo(X(0.656), Y(0.736), X(0.622), Y(0.710));
+      c.quadraticCurveTo(X(0.646), Y(0.435), X(0.666), Y(0.160));
+    },
+    (c) => {
+      c.moveTo(X(0.682), Y(0.188));
+      c.lineTo(X(0.722), Y(0.188));
+      c.lineTo(X(0.678), Y(0.692));
+      c.lineTo(X(0.642), Y(0.692));
+    }
+  );
+
+  // 4. OUTER SECOND TALL CURVED VERTICAL LED BLADE (Bold parallel outer rib framed inside ruby dome!)
+  drawLedPolygon(
+    (c) => {
+      c.moveTo(X(0.778), Y(0.152));
+      c.quadraticCurveTo(X(0.810), Y(0.122), X(0.836), Y(0.155));
+      c.quadraticCurveTo(X(0.818), Y(0.445), X(0.782), Y(0.715));
+      c.quadraticCurveTo(X(0.752), Y(0.734), X(0.736), Y(0.706));
+      c.quadraticCurveTo(X(0.762), Y(0.435), X(0.778), Y(0.152));
+    },
+    (c) => {
+      c.moveTo(X(0.790), Y(0.182));
+      c.lineTo(X(0.818), Y(0.182));
+      c.lineTo(X(0.770), Y(0.690));
+      c.lineTo(X(0.748), Y(0.690));
+    }
+  );
+
+  // 5. SUBTLE LOWER CRIMSON CRADLE UNDERLINE BELOW THE TWO VERTICAL PILLARS
+  drawLedStroke(
+    (c) => {
+      c.moveTo(X(0.520), Y(0.742));
+      c.bezierCurveTo(X(0.625), Y(0.798), X(0.755), Y(0.802), X(0.832), Y(0.735));
+    },
+    6.5,
+    0.3
+  );
+
+  // Subtle crimson reflection edge on outer fender wrap lobe (visible from rear-3/4 view!)
+  drawLedStroke(
+    (c) => {
+      c.moveTo(X(0.885), Y(0.24));
+      c.quadraticCurveTo(X(0.902), Y(0.48), X(0.865), Y(0.68));
+    },
+    5.5,
+    0.25
+  );
+
+  // 6. LOWER OUTER BELLY REVERSE / TURN-SIGNAL FROSTED CLEAR STRIP (matching photo bottom notch!)
+  ctx.save();
+  ctx.fillStyle = '#0d0204';
+  ctx.beginPath();
+  ctx.roundRect(X(0.545), Y(0.842), w * 0.230, h * 0.088, 6);
+  ctx.fill();
+
+  const revGrad = ctx.createLinearGradient(0, Y(0.855), 0, Y(0.915));
+  revGrad.addColorStop(0, '#eef2f6');
+  revGrad.addColorStop(0.5, '#c6cfd6');
+  revGrad.addColorStop(1, '#8d969e');
+  ctx.fillStyle = revGrad;
+  ctx.beginPath();
+  ctx.roundRect(X(0.558), Y(0.858), w * 0.204, h * 0.048, 4);
+  ctx.fill();
+
+  // Subtle dark crimson bottom edge below reverse strip
+  ctx.strokeStyle = '#9e1018';
+  ctx.lineWidth = 3;
+  ctx.beginPath();
+  ctx.moveTo(X(0.550), Y(0.935));
+  ctx.lineTo(X(0.772), Y(0.935));
+  ctx.stroke();
+  ctx.restore();
+
+  // Keep reverse strip dimly neutral in emissive map so it does not glow red
+  ectx.fillStyle = '#180c0c';
+  ectx.beginPath();
+  ectx.roundRect(X(0.558), Y(0.858), w * 0.204, h * 0.048, 4);
+  ectx.fill();
+
+  // 7. CRISP VERTICAL TAILGATE SPLIT SEAM (u = 0.485)
+  for (const isEm of [false, true]) {
+    const t = isEm ? ectx : ctx;
+    t.save();
+    t.strokeStyle = isEm ? '#000000' : '#080203';
+    t.lineWidth = 7;
+    t.beginPath();
+    t.moveTo(X(0.485), Y(0.08));
+    t.lineTo(X(0.485), Y(0.92));
+    t.stroke();
+    t.restore();
+  }
+
+  // 8. GLOSSY DARK SMOKED OUTER PERIMETER BEZEL ALONG SILHOUETTE
+  const traceSilhouette = (c: CanvasRenderingContext2D) => {
+    const steps = 48;
+    c.beginPath();
+    for (let i = 0; i <= steps; i++) {
+      const u = i / steps;
+      const { yTop } = evalMgTaillightProfile(u);
+      const px = X(u);
+      const py = Y(1 - yTop);
+      if (i === 0) c.moveTo(px, py);
+      else c.lineTo(px, py);
+    }
+    for (let i = steps; i >= 0; i--) {
+      const u = i / steps;
+      const { yBot } = evalMgTaillightProfile(u);
+      c.lineTo(X(u), Y(1 - yBot));
+    }
+    c.closePath();
+  };
+
+  ctx.save();
+  traceSilhouette(ctx);
+  ctx.strokeStyle = '#0c0305';
+  ctx.lineWidth = 10;
+  ctx.stroke();
+  ctx.restore();
+
+  ectx.save();
+  traceSilhouette(ectx);
+  ectx.strokeStyle = '#000000';
+  ectx.lineWidth = 10;
+  ectx.stroke();
+  ectx.restore();
 
   const map = new THREE.CanvasTexture(base);
   map.colorSpace = THREE.SRGBColorSpace;
+  map.anisotropy = 4;
   const emissiveMap = new THREE.CanvasTexture(em);
   emissiveMap.colorSpace = THREE.SRGBColorSpace;
+  emissiveMap.anisotropy = 4;
   return { map, emissiveMap };
+}
+
+/**
+ * Builds the sculpted 3D curved MG HS taillight assembly (lens + solid dark smoked housing)
+ * that tapers to a sharp inner wedge beside the license plate, swells downward on the outer
+ * quarter panel, and wraps smoothly around the rear corner onto the fender.
+ */
+function buildMgTaillightAssembly(
+  side: -1 | 1,
+  lensMat: THREE.Material,
+  housingMat: THREE.Material
+): THREE.Group {
+  const group = new THREE.Group();
+
+  // Horizontal wrap-around spine (canonical right-side X > 0, mirrored by `side`)
+  const spine = new THREE.CatmullRomCurve3([
+    new THREE.Vector3(0.245, 0, 2.362), // u = 0.0: pointed inner wedge tip
+    new THREE.Vector3(0.375, 0, 2.360), // u = 0.2: inner tailgate
+    new THREE.Vector3(0.505, 0, 2.356), // u = 0.4: approaching tailgate split
+    new THREE.Vector3(0.650, 0, 2.340), // u = 0.6: outer sweeping arms
+    new THREE.Vector3(0.798, 0, 2.288), // u = 0.8: twin tall vertical LED pillars
+    new THREE.Vector3(0.874, 0, 2.105), // u = 1.0: flush ruby fender wrap
+  ]);
+
+  const yMin = 0.88;
+  const yMax = 1.124;
+  const ySpan = yMax - yMin;
+
+  const nu = 40;
+  const nv = 10;
+
+  const lensPositions: number[] = [];
+  const lensUvs: number[] = [];
+  const lensIndices: number[] = [];
+
+  // Cache perimeter ring points for solid dark housing extrusion
+  const topRimFront: THREE.Vector3[] = [];
+  const botRimFront: THREE.Vector3[] = [];
+  const spineNormals: Array<{ ox: number; oz: number }> = [];
+
+  const pt = new THREE.Vector3();
+  const tan = new THREE.Vector3();
+
+  for (let i = 0; i <= nu; i++) {
+    const nx = i / nu;
+    spine.getPoint(nx, pt);
+    spine.getTangent(nx, tan);
+
+    // Outward horizontal normal in canonical right-side coordinates: (-tan.z, +tan.x)
+    let ox = -tan.z;
+    let oz = tan.x;
+    const len = Math.hypot(ox, oz) || 1;
+    ox /= len;
+    oz /= len;
+    spineNormals.push({ ox, oz });
+
+    const { yBot, yTop } = evalMgTaillightProfile(nx);
+    // Subtle 3D automotive lens dome curvature (minimal at inner point, fuller on outer lobe)
+    const domeAmp = (0.008 + 0.016 * Math.sin(nx * Math.PI * 0.82)) * Math.min(1, nx * 4.5 + 0.15);
+
+    for (let j = 0; j <= nv; j++) {
+      const t = j / nv;
+      const ny = yBot + (yTop - yBot) * t;
+      const bulge = Math.sin(t * Math.PI) * domeAmp;
+
+      const vx = side * (pt.x + ox * bulge);
+      const vy = yMin + ny * ySpan;
+      const vz = pt.z + oz * bulge;
+
+      lensPositions.push(vx, vy, vz);
+      // Direct (nx, ny) UV mapping guarantees undistorted horizontal & vertical LED lines
+      lensUvs.push(nx, ny);
+
+      if (j === 0) {
+        botRimFront.push(new THREE.Vector3(vx, vy - 0.005, vz));
+      }
+      if (j === nv) {
+        topRimFront.push(new THREE.Vector3(vx, vy + 0.005, vz));
+      }
+    }
+  }
+
+  const rowStride = nv + 1;
+  for (let i = 0; i < nu; i++) {
+    for (let j = 0; j < nv; j++) {
+      const a = i * rowStride + j;
+      const b = (i + 1) * rowStride + j;
+      const c = (i + 1) * rowStride + (j + 1);
+      const d = i * rowStride + (j + 1);
+      if (side > 0) {
+        lensIndices.push(a, b, c, a, c, d);
+      } else {
+        lensIndices.push(a, c, b, a, d, c);
+      }
+    }
+  }
+
+  const lensGeo = new THREE.BufferGeometry();
+  lensGeo.setAttribute('position', new THREE.Float32BufferAttribute(lensPositions, 3));
+  lensGeo.setAttribute('uv', new THREE.Float32BufferAttribute(lensUvs, 2));
+  lensGeo.setIndex(lensIndices);
+  lensGeo.computeVertexNormals();
+
+  const lensMesh = new THREE.Mesh(lensGeo, lensMat);
+  group.add(lensMesh);
+
+  // Build watertight dark smoked perimeter housing walls extruded inward into the body
+  const depth = 0.09;
+  const ringFront: THREE.Vector3[] = [];
+  const ringBack: THREE.Vector3[] = [];
+
+  for (let i = 0; i <= nu; i++) {
+    const f = topRimFront[i];
+    const { ox, oz } = spineNormals[i];
+    ringFront.push(f);
+    ringBack.push(new THREE.Vector3(f.x - side * ox * depth, f.y, f.z - oz * depth));
+  }
+  for (let i = nu; i >= 0; i--) {
+    const f = botRimFront[i];
+    const { ox, oz } = spineNormals[i];
+    ringFront.push(f);
+    ringBack.push(new THREE.Vector3(f.x - side * ox * depth, f.y, f.z - oz * depth));
+  }
+
+  const hPos: number[] = [];
+  const hIdx: number[] = [];
+  const nRing = ringFront.length;
+  for (let k = 0; k < nRing; k++) {
+    const f = ringFront[k];
+    const b = ringBack[k];
+    hPos.push(f.x, f.y, f.z, b.x, b.y, b.z);
+  }
+  for (let k = 0; k < nRing; k++) {
+    const next = (k + 1) % nRing;
+    const f0 = k * 2;
+    const b0 = k * 2 + 1;
+    const f1 = next * 2;
+    const b1 = next * 2 + 1;
+    if (side > 0) {
+      hIdx.push(f0, b0, b1, f0, b1, f1);
+    } else {
+      hIdx.push(f0, b1, b0, f0, f1, b1);
+    }
+  }
+
+  const housingGeo = new THREE.BufferGeometry();
+  housingGeo.setAttribute('position', new THREE.Float32BufferAttribute(hPos, 3));
+  housingGeo.setIndex(hIdx);
+  housingGeo.computeVertexNormals();
+
+  const housingMesh = new THREE.Mesh(housingGeo, housingMat);
+  group.add(housingMesh);
+
+  return group;
 }
 
 /**
@@ -682,26 +1119,26 @@ export function createMgHsRig(options: CarModelOptions = {}): CarRig {
     roughness: 0.15,
   });
 
-  // Left & Right Split Smoked 3D LED Taillights
-  const leftTailMaps = createMgTaillightTextures(false);
-  const rightTailMaps = createMgTaillightTextures(true);
+  // Iconic MG HS Split Smoked 3D LED Taillights (shared canonical inner->outer texture!)
+  const tailMaps = createMgTaillightTextures();
 
-  const brakeMaterial = new THREE.MeshStandardMaterial({
-    map: leftTailMaps.map,
+  const brakeMaterial = new THREE.MeshPhysicalMaterial({
+    map: tailMaps.map,
     emissive: 0xffffff,
-    emissiveMap: leftTailMaps.emissiveMap,
-    emissiveIntensity: 1.2,
-    roughness: 0.14,
-    metalness: 0.22,
+    emissiveMap: tailMaps.emissiveMap,
+    emissiveIntensity: 1.35,
+    roughness: 0.1,
+    metalness: 0.18,
+    clearcoat: 1.0,
+    clearcoatRoughness: 0.05,
   });
 
-  const rightBrakeMaterial = new THREE.MeshStandardMaterial({
-    map: rightTailMaps.map,
-    emissive: 0xffffff,
-    emissiveMap: rightTailMaps.emissiveMap,
-    emissiveIntensity: 1.2,
-    roughness: 0.14,
-    metalness: 0.22,
+  const taillightHousingMaterial = new THREE.MeshPhysicalMaterial({
+    color: 0x100406,
+    metalness: 0.28,
+    roughness: 0.12,
+    clearcoat: 0.95,
+    clearcoatRoughness: 0.06,
   });
 
   const chmslMaterial = new THREE.MeshStandardMaterial({
@@ -818,39 +1255,12 @@ export function createMgHsRig(options: CarModelOptions = {}): CarRig {
     bodyGroup.add(sideBlade);
   }
 
-  // 2c. Iconic Split Dual-Piece 3D Smoked LED Taillights (NO center light bar — exact Photo 3!)
-  const leftLightHousing = new THREE.Mesh(new THREE.BoxGeometry(0.64, 0.21, 0.14), glossBlackMaterial);
-  leftLightHousing.position.set(-0.56, 1.00, 2.28);
-  leftLightHousing.rotation.y = 0.10;
-  bodyGroup.add(leftLightHousing);
+  // 2c. Sculpted 3D Wrap-Around MG HS Split Smoked LED Taillights (exact tapered wedge + dual vertical pillars!)
+  const leftTaillight = buildMgTaillightAssembly(-1, brakeMaterial, taillightHousingMaterial);
+  bodyGroup.add(leftTaillight);
 
-  const leftLightFace = new THREE.Mesh(new THREE.PlaneGeometry(0.62, 0.195), brakeMaterial);
-  leftLightFace.position.set(-0.565, 1.00, 2.354);
-  leftLightFace.rotation.y = 0.10;
-  bodyGroup.add(leftLightFace);
-
-  const rightLightHousing = new THREE.Mesh(new THREE.BoxGeometry(0.64, 0.21, 0.14), glossBlackMaterial);
-  rightLightHousing.position.set(0.56, 1.00, 2.28);
-  rightLightHousing.rotation.y = -0.10;
-  bodyGroup.add(rightLightHousing);
-
-  const rightLightFace = new THREE.Mesh(new THREE.PlaneGeometry(0.62, 0.195), rightBrakeMaterial);
-  rightLightFace.position.set(0.565, 1.00, 2.354);
-  rightLightFace.rotation.y = -0.10;
-  bodyGroup.add(rightLightFace);
-
-  // Side-wrapping outer smoked ruby lenses hugging rear quarter fenders (looks awesome in drifts!)
-  for (const side of [-1, 1]) {
-    const wrapHousing = new THREE.Mesh(new THREE.BoxGeometry(0.09, 0.20, 0.34), glossBlackMaterial);
-    wrapHousing.position.set(side * 0.855, 1.00, 2.13);
-    wrapHousing.rotation.y = side * -0.16;
-    bodyGroup.add(wrapHousing);
-
-    const wrapGlow = new THREE.Mesh(new THREE.BoxGeometry(0.04, 0.08, 0.30), chmslMaterial);
-    wrapGlow.position.set(side * 0.885, 1.01, 2.13);
-    wrapGlow.rotation.y = side * -0.16;
-    bodyGroup.add(wrapGlow);
-  }
+  const rightTaillight = buildMgTaillightAssembly(1, brakeMaterial, taillightHousingMaterial);
+  bodyGroup.add(rightTaillight);
 
   // 2d. Centered Chrome Octagonal MG Badge + Recessed License Plate Pocket + Tailgate "HS" & Trophy Badges
   const mgBadgeMat = new THREE.MeshStandardMaterial({
@@ -860,12 +1270,12 @@ export function createMgHsRig(options: CarModelOptions = {}): CarRig {
     roughness: 0.2,
   });
   const rearBadge = new THREE.Mesh(new THREE.PlaneGeometry(0.135, 0.135), mgBadgeMat);
-  rearBadge.position.set(0, 1.08, 2.362);
+  rearBadge.position.set(0, 1.09, 2.362);
   bodyGroup.add(rearBadge);
 
   // Recessed trapezoidal plate pocket + dark "HS TROPHY" plate
-  const plateRecess = new THREE.Mesh(new THREE.BoxGeometry(0.56, 0.25, 0.04), glossBlackMaterial);
-  plateRecess.position.set(0, 0.90, 2.345);
+  const plateRecess = new THREE.Mesh(new THREE.BoxGeometry(0.46, 0.24, 0.04), glossBlackMaterial);
+  plateRecess.position.set(0, 0.89, 2.345);
   bodyGroup.add(plateRecess);
 
   const plateMat = new THREE.MeshStandardMaterial({
@@ -873,8 +1283,8 @@ export function createMgHsRig(options: CarModelOptions = {}): CarRig {
     roughness: 0.28,
     metalness: 0.15,
   });
-  const rearPlate = new THREE.Mesh(new THREE.BoxGeometry(0.42, 0.20, 0.02), plateMat);
-  rearPlate.position.set(0, 0.90, 2.368);
+  const rearPlate = new THREE.Mesh(new THREE.BoxGeometry(0.41, 0.20, 0.02), plateMat);
+  rearPlate.position.set(0, 0.89, 2.368);
   bodyGroup.add(rearPlate);
 
   // Transparent tailgate decal ("HS" right, "Trophy" left, hatch seam & 4 parking sensors)
@@ -888,7 +1298,7 @@ export function createMgHsRig(options: CarModelOptions = {}): CarRig {
     polygonOffsetFactor: -2,
   });
   const tailgateDecal = new THREE.Mesh(new THREE.PlaneGeometry(1.70, 0.82), tailgateDecalMat);
-  tailgateDecal.position.set(0, 0.84, 2.358);
+  tailgateDecal.position.set(0, 0.84, 2.352);
   bodyGroup.add(tailgateDecal);
 
   // 2e. Sporty Gloss-Black Lower Bumper, 5-Fin Diffuser, Red Rear Fog Strips & DUAL CHROME EXHAUSTS (Photo 3!)
@@ -1078,9 +1488,7 @@ export function createMgHsRig(options: CarModelOptions = {}): CarRig {
     headlightMaterial,
     setBrakeIntensity(amount: number) {
       const clamped = THREE.MathUtils.clamp(amount, 0, 1);
-      const val = 1.15 + clamped * 3.0;
-      brakeMaterial.emissiveIntensity = val;
-      rightBrakeMaterial.emissiveIntensity = val;
+      brakeMaterial.emissiveIntensity = 1.35 + clamped * 2.85;
       chmslMaterial.emissiveIntensity = 0.28 + clamped * 3.6;
     },
     setBodyColor(hex: number) {

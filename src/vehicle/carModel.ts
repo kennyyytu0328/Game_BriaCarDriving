@@ -78,10 +78,108 @@ function createRearBriaPlateTexture(): THREE.CanvasTexture {
 }
 
 /**
+ * High-resolution dedicated Foxtron (鴻華先進) illuminated center emblem texture:
+ * Iconic 45°-tilted pixel-dot "F" chevron in blazing crisp white LED diamonds
+ * inside a gloss-black center bezel module (matching the real Foxtron Bria / Model B!).
+ */
+function createFoxtronEmblemTextures(): {
+  map: THREE.CanvasTexture;
+  emissiveMap: THREE.CanvasTexture;
+} {
+  const size = 256;
+  const baseCanvas = document.createElement('canvas');
+  baseCanvas.width = size;
+  baseCanvas.height = size;
+  const ctx = baseCanvas.getContext('2d')!;
+
+  const emCanvas = document.createElement('canvas');
+  emCanvas.width = size;
+  emCanvas.height = size;
+  const ectx = emCanvas.getContext('2d')!;
+
+  // Pure gloss-black center badge housing with crisp vertical module seams
+  ctx.fillStyle = '#080a0d';
+  ctx.fillRect(0, 0, size, size);
+  ectx.fillStyle = '#000000';
+  ectx.fillRect(0, 0, size, size);
+
+  // Subtle vertical specular bezel edges framing the center emblem module
+  const leftEdge = ctx.createLinearGradient(0, 0, 14, 0);
+  leftEdge.addColorStop(0, '#040507');
+  leftEdge.addColorStop(0.5, '#3b434d');
+  leftEdge.addColorStop(1, '#080a0d');
+  ctx.fillStyle = leftEdge;
+  ctx.fillRect(0, 0, 14, size);
+
+  const rightEdge = ctx.createLinearGradient(size - 14, 0, size, 0);
+  rightEdge.addColorStop(0, '#080a0d');
+  rightEdge.addColorStop(0.5, '#3b434d');
+  rightEdge.addColorStop(1, '#040507');
+  ctx.fillStyle = rightEdge;
+  ctx.fillRect(size - 14, 0, 14, size);
+
+  // Subtle top & bottom dark glossy trim lips
+  ctx.fillStyle = '#1b2026';
+  ctx.fillRect(10, 4, size - 20, 4);
+  ctx.fillRect(10, size - 8, size - 20, 4);
+
+  // Official Foxtron 45°-tilted pixel-dot "F" grid coordinates (a = up-right ↗, b = down-right ↘)
+  const dots: Array<[number, number]> = [];
+  // Upper arm (top bar of F, 2 rows wide, length 7)
+  for (let a = 0; a <= 6; a++) dots.push([a, 0]);
+  for (let a = 1; a <= 6; a++) dots.push([a, 1]);
+  // Lower stem (vertical stem of F, 2 columns wide, length 8)
+  for (let b = 1; b <= 7; b++) dots.push([0, b]);
+  for (let b = 2; b <= 7; b++) dots.push([1, b]);
+  // Middle bar of F (2 rows wide, crisp dark diagonal channel separating from top arm & lower stem)
+  dots.push([2, 3], [3, 3], [4, 3]);
+  dots.push([2, 4], [3, 4]);
+
+  const angle = (49 * Math.PI) / 180;
+  const cosA = Math.cos(angle);
+  const sinA = Math.sin(angle);
+  const step = 18.4;
+  const originX = 72;
+  const originY = 122;
+  const dotRadius = 5.2;
+
+  const drawDots = (target: CanvasRenderingContext2D, isEmissive: boolean) => {
+    target.save();
+    target.shadowColor = isEmissive ? 'rgba(255, 255, 255, 0.75)' : 'rgba(215, 238, 255, 0.7)';
+    target.shadowBlur = isEmissive ? 3.5 : 2.5;
+    target.fillStyle = '#ffffff';
+
+    for (const [a, b] of dots) {
+      const px = originX + (a + b) * cosA * step;
+      const py = originY + (b - a) * sinA * step;
+
+      target.save();
+      target.translate(px, py);
+      target.rotate(Math.PI / 4);
+      target.beginPath();
+      target.roundRect(-dotRadius, -dotRadius, dotRadius * 2, dotRadius * 2, 1.8);
+      target.fill();
+      target.restore();
+    }
+    target.restore();
+  };
+
+  drawDots(ctx, false);
+  drawDots(ectx, true);
+
+  const map = new THREE.CanvasTexture(baseCanvas);
+  map.colorSpace = THREE.SRGBColorSpace;
+  map.anisotropy = 8;
+  const emissiveMap = new THREE.CanvasTexture(emCanvas);
+  emissiveMap.colorSpace = THREE.SRGBColorSpace;
+  emissiveMap.anisotropy = 8;
+  return { map, emissiveMap };
+}
+
+/**
  * Signature Foxtron Bria rear taillight bar:
- * - Full-width glowing crimson LED blade
+ * - Full-width glowing crimson LED blade (split cleanly around the dedicated center Foxtron emblem)
  * - Outer left/right wedge pixel-matrix LED dot clusters
- * - Centered glowing geometric Foxtron emblem
  */
 function createRearTaillightTexture(): {
   map: THREE.CanvasTexture;
@@ -101,7 +199,7 @@ function createRearTaillightTexture(): {
   const ectx = emCanvas.getContext('2d')!;
 
   // Smoked gloss-black taillight housing
-  ctx.fillStyle = '#0c0e11';
+  ctx.fillStyle = '#090b0e';
   ctx.fillRect(0, 0, w, h);
   ectx.fillStyle = '#000000';
   ectx.fillRect(0, 0, w, h);
@@ -110,20 +208,20 @@ function createRearTaillightTexture(): {
   ctx.fillStyle = '#1f2329';
   ctx.fillRect(0, 14, w, 4);
 
-  // Main full-width horizontal LED blade (split cleanly around center emblem)
+  // Main full-width horizontal LED blade (split cleanly around center Foxtron badge module)
   const drawRedRect = (x: number, y: number, rw: number, rh: number, bright = 1.0) => {
     const r = Math.round(255 * bright);
-    const g = Math.round(34 * bright);
-    const b = Math.round(30 * bright);
+    const g = Math.round(38 * bright);
+    const b = Math.round(28 * bright);
     ctx.fillStyle = `rgb(${r},${g},${b})`;
     ctx.fillRect(x, y, rw, rh);
     ectx.fillStyle = `rgb(${r},${g},${b})`;
     ectx.fillRect(x, y, rw, rh);
   };
 
-  // Left & right continuous LED light blade
-  drawRedRect(16, 40, 456, 20, 1.0);
-  drawRedRect(552, 40, 456, 20, 1.0);
+  // Left & right continuous LED light blade (clean margin around dedicated center Foxtron badge)
+  drawRedRect(16, 40, 444, 22, 1.0);
+  drawRedRect(564, 40, 444, 22, 1.0);
 
   // Outer left & right pixel-matrix LED clusters (matching the signature Bria tail dots)
   const dotRows = 4;
@@ -148,96 +246,169 @@ function createRearTaillightTexture(): {
   }
 
   // Subtle lower dark trim edge separating light bar from tailgate
-  ctx.fillStyle = '#1b1f24';
+  ctx.fillStyle = '#14171c';
   ctx.fillRect(180, 74, w - 360, 86);
-
-  // Centered glowing silver/white Foxtron geometric logo mark
-  const cx = w * 0.5;
-  const cy = 50;
-  for (const targetCtx of [ctx, ectx]) {
-    targetCtx.save();
-    targetCtx.translate(cx, cy);
-    targetCtx.fillStyle = targetCtx === ectx ? '#b8ccd6' : '#e8f0f5';
-    targetCtx.beginPath();
-    targetCtx.moveTo(-14, -18);
-    targetCtx.lineTo(14, 18);
-    targetCtx.lineTo(5, 18);
-    targetCtx.lineTo(-14, -6);
-    targetCtx.closePath();
-    targetCtx.fill();
-
-    targetCtx.beginPath();
-    targetCtx.moveTo(-14, -2);
-    targetCtx.lineTo(2, 18);
-    targetCtx.lineTo(-6, 18);
-    targetCtx.lineTo(-14, 8);
-    targetCtx.closePath();
-    targetCtx.fill();
-    targetCtx.restore();
-  }
 
   const map = new THREE.CanvasTexture(baseCanvas);
   map.colorSpace = THREE.SRGBColorSpace;
+  map.anisotropy = 4;
   const emissiveMap = new THREE.CanvasTexture(emCanvas);
   emissiveMap.colorSpace = THREE.SRGBColorSpace;
+  emissiveMap.anisotropy = 4;
   return { map, emissiveMap };
 }
 
 /**
- * Transparent tailgate decal overlay (spaced "F O X T R O N" lettering,
- * recessed hatch shutline seam, and lower-right trim badge) so body color stays dynamic!
+ * Draws a razor-sharp geometric wide chrome Foxtron wordmark letter ("F O X T R O N")
+ * with high-contrast dark-chrome bevels so it reads cleanly against both sage-mint and white paint.
+ */
+function drawFoxtronChromeLetter(
+  ctx: CanvasRenderingContext2D,
+  letter: string,
+  cx: number,
+  cy: number,
+  lw: number,
+  lh: number
+): void {
+  const x0 = cx - lw * 0.5;
+  const x1 = cx + lw * 0.5;
+  const y0 = cy - lh * 0.5;
+  const y1 = cy + lh * 0.5;
+  const strokeW = lh * 0.24;
+  const r = lh * 0.22;
+
+  const trace = () => {
+    ctx.beginPath();
+    switch (letter) {
+      case 'F':
+        // Sleek open geometric F matching the official Foxtron badge
+        ctx.moveTo(x1, y0);
+        ctx.lineTo(x0 + r, y0);
+        ctx.quadraticCurveTo(x0, y0, x0, y0 + r);
+        ctx.lineTo(x0, y1);
+        ctx.moveTo(x0 + strokeW * 0.35, cy + lh * 0.02);
+        ctx.lineTo(x1 - lw * 0.12, cy + lh * 0.02);
+        break;
+      case 'O':
+        ctx.roundRect(x0, y0, lw, lh, r * 1.15);
+        break;
+      case 'X':
+        ctx.moveTo(x0 + lw * 0.06, y0);
+        ctx.lineTo(x1 - lw * 0.06, y1);
+        ctx.moveTo(x1 - lw * 0.06, y0);
+        ctx.lineTo(x0 + lw * 0.06, y1);
+        break;
+      case 'T':
+        ctx.moveTo(x0, y0);
+        ctx.lineTo(x1, y0);
+        ctx.moveTo(cx, y0);
+        ctx.lineTo(cx, y1);
+        break;
+      case 'R':
+        ctx.moveTo(x0, y1);
+        ctx.lineTo(x0, y0);
+        ctx.lineTo(x1 - r, y0);
+        ctx.quadraticCurveTo(x1, y0, x1, y0 + r);
+        ctx.lineTo(x1, cy - lh * 0.02);
+        ctx.quadraticCurveTo(x1, cy + lh * 0.08, x1 - r, cy + lh * 0.08);
+        ctx.lineTo(x0, cy + lh * 0.08);
+        ctx.moveTo(cx + lw * 0.08, cy + lh * 0.08);
+        ctx.lineTo(x1 - lw * 0.04, y1);
+        break;
+      case 'N':
+        ctx.moveTo(x0, y1);
+        ctx.lineTo(x0, y0);
+        ctx.lineTo(x1, y1);
+        ctx.lineTo(x1, y0);
+        break;
+    }
+  };
+
+  ctx.save();
+  ctx.lineCap = 'round';
+  ctx.lineJoin = 'round';
+
+  // 1. Crisp dark cast drop shadow for 3D raised metal badge depth
+  ctx.save();
+  ctx.translate(2.5, 4.5);
+  ctx.strokeStyle = 'rgba(10, 14, 16, 0.72)';
+  ctx.lineWidth = strokeW + 3.5;
+  trace();
+  ctx.stroke();
+  ctx.restore();
+
+  // 2. Dark gunmetal-chrome outer bevel (high contrast against light paint!)
+  ctx.strokeStyle = '#252c33';
+  ctx.lineWidth = strokeW + 3.2;
+  trace();
+  ctx.stroke();
+
+  // 3. Gleaming brushed silver-chrome metallic face gradient
+  const grad = ctx.createLinearGradient(0, y0, 0, y1);
+  grad.addColorStop(0.0, '#f4f8fb');
+  grad.addColorStop(0.42, '#c5d0d8');
+  grad.addColorStop(0.55, '#59636c');
+  grad.addColorStop(0.85, '#cfd9e0');
+  grad.addColorStop(1.0, '#eef4f8');
+  ctx.strokeStyle = grad;
+  ctx.lineWidth = strokeW * 0.84;
+  trace();
+  ctx.stroke();
+
+  ctx.restore();
+}
+
+/**
+ * High-resolution transparent tailgate decal overlay (crisp geometric chrome "F O X T R O N"
+ * lettering, recessed hatch shutline seam, and lower-right trim badge) so body color stays dynamic!
  */
 function createTailgateDecalTexture(): THREE.CanvasTexture {
+  const w = 2048;
+  const h = 768;
   const canvas = document.createElement('canvas');
-  canvas.width = 1024;
-  canvas.height = 384;
+  canvas.width = w;
+  canvas.height = h;
   const ctx = canvas.getContext('2d')!;
-  ctx.clearRect(0, 0, 1024, 384);
+  ctx.clearRect(0, 0, w, h);
 
-  // Subtle recessed tailgate U-shaped shutline crease
-  ctx.strokeStyle = 'rgba(18, 26, 24, 0.42)';
-  ctx.lineWidth = 4;
+  // Subtle recessed tailgate U-shaped shutline crease (starts cleanly below the taillight bar)
+  ctx.strokeStyle = 'rgba(18, 26, 24, 0.48)';
+  ctx.lineWidth = 7;
   ctx.beginPath();
-  ctx.moveTo(118, 12);
-  ctx.lineTo(142, 265);
-  ctx.quadraticCurveTo(150, 294, 188, 296);
-  ctx.lineTo(836, 296);
-  ctx.quadraticCurveTo(874, 294, 882, 265);
-  ctx.lineTo(906, 12);
+  ctx.moveTo(260, 12);
+  ctx.lineTo(310, 520);
+  ctx.quadraticCurveTo(328, 590, 410, 594);
+  ctx.lineTo(1638, 594);
+  ctx.quadraticCurveTo(1720, 590, 1738, 520);
+  ctx.lineTo(1788, 12);
   ctx.stroke();
 
   // Subtle specular highlight right above the bottom crease
-  ctx.strokeStyle = 'rgba(255, 255, 255, 0.22)';
-  ctx.lineWidth = 3;
+  ctx.strokeStyle = 'rgba(255, 255, 255, 0.26)';
+  ctx.lineWidth = 5;
   ctx.beginPath();
-  ctx.moveTo(188, 291);
-  ctx.lineTo(836, 291);
+  ctx.moveTo(410, 584);
+  ctx.lineTo(1638, 584);
   ctx.stroke();
 
-  // Iconic spaced silver "F O X T R O N" tailgate lettering
+  // Iconic crisp wide chrome "F O X T R O N" tailgate lettering right below the taillight bar!
   const letters = ['F', 'O', 'X', 'T', 'R', 'O', 'N'];
-  ctx.font = '600 32px "Segoe UI", Arial, sans-serif';
-  ctx.textAlign = 'center';
-  ctx.textBaseline = 'middle';
-  const startX = 338;
-  const spacing = 58;
+  const spacing = 138;
+  const startX = w * 0.5 - ((letters.length - 1) * spacing) * 0.5;
+  const letterY = 148;
   for (let i = 0; i < letters.length; i++) {
-    const x = startX + i * spacing;
-    // Soft drop shadow for 3D chrome badge depth
-    ctx.fillStyle = 'rgba(15, 22, 20, 0.45)';
-    ctx.fillText(letters[i], x + 2, 118);
-    ctx.fillStyle = '#dde5e8';
-    ctx.fillText(letters[i], x, 116);
+    drawFoxtronChromeLetter(ctx, letters[i], startX + i * spacing, letterY, 68, 56);
   }
 
   // Lower-right subtle silver trim badge bar
-  ctx.fillStyle = 'rgba(20, 28, 26, 0.45)';
-  ctx.fillRect(722, 246, 94, 14);
+  ctx.fillStyle = 'rgba(20, 28, 26, 0.48)';
+  ctx.fillRect(1444, 480, 188, 30);
   ctx.fillStyle = '#d4dee2';
-  ctx.fillRect(720, 244, 94, 12);
+  ctx.fillRect(1440, 476, 188, 26);
 
   const tex = new THREE.CanvasTexture(canvas);
   tex.colorSpace = THREE.SRGBColorSpace;
+  tex.anisotropy = 8;
   return tex;
 }
 
@@ -799,10 +970,37 @@ export function createFoxtronBriaRig(options: CarModelOptions = {}): CarRig {
   rearLightHousing.position.set(0, 0.90, 2.20);
   bodyGroup.add(rearLightHousing);
 
-  // Crisp front-facing emissive LED taillight bar + pixel matrix + glowing Foxtron emblem
+  // Crisp front-facing emissive LED taillight bar + pixel matrix
   const rearLightFace = new THREE.Mesh(new THREE.PlaneGeometry(1.66, 0.17), brakeMaterial);
   rearLightFace.position.set(0, 0.90, 2.263);
   bodyGroup.add(rearLightFace);
+
+  // Dedicated high-resolution illuminated Foxtron pixel-dot "F" center emblem module
+  const foxtronEmblemMaps = createFoxtronEmblemTextures();
+  const foxtronEmblemMat = new THREE.MeshPhysicalMaterial({
+    map: foxtronEmblemMaps.map,
+    emissive: 0xffffff,
+    emissiveMap: foxtronEmblemMaps.emissiveMap,
+    emissiveIntensity: 1.75,
+    roughness: 0.08,
+    metalness: 0.2,
+    clearcoat: 1.0,
+    clearcoatRoughness: 0.04,
+  });
+
+  const rearEmblemBezel = new THREE.Mesh(new THREE.BoxGeometry(0.145, 0.142, 0.025), glossBlackMaterial);
+  rearEmblemBezel.position.set(0, 0.922, 2.256);
+  bodyGroup.add(rearEmblemBezel);
+
+  const rearEmblemFace = new THREE.Mesh(new THREE.PlaneGeometry(0.138, 0.134), foxtronEmblemMat);
+  rearEmblemFace.position.set(0, 0.922, 2.271);
+  bodyGroup.add(rearEmblemFace);
+
+  // Tiny centered rear-view camera dot directly above the Foxtron emblem (exact photo detail!)
+  const rearCameraDot = new THREE.Mesh(new THREE.CylinderGeometry(0.012, 0.012, 0.012, 10), glossBlackMaterial);
+  rearCameraDot.rotation.x = Math.PI / 2;
+  rearCameraDot.position.set(0, 1.012, 2.238);
+  bodyGroup.add(rearCameraDot);
 
   // Side-wrapping outer red LED corner lenses (visible at 3/4 drift angles!)
   for (const side of [-1, 1]) {
@@ -827,8 +1025,8 @@ export function createFoxtronBriaRig(options: CarModelOptions = {}): CarRig {
     polygonOffset: true,
     polygonOffsetFactor: -2,
   });
-  const tailgateDecal = new THREE.Mesh(new THREE.PlaneGeometry(1.62, 0.56), tailgateDecalMat);
-  tailgateDecal.position.set(0, 0.69, 2.262);
+  const tailgateDecal = new THREE.Mesh(new THREE.PlaneGeometry(1.60, 0.36), tailgateDecalMat);
+  tailgateDecal.position.set(0, 0.63, 2.258);
   bodyGroup.add(tailgateDecal);
 
   // 2e. Vertical Side Aero Air-Curtain Vents directly beneath the outer pixel taillights
@@ -900,6 +1098,16 @@ export function createFoxtronBriaRig(options: CarModelOptions = {}): CarRig {
   const frontLightBar = new THREE.Mesh(new THREE.BoxGeometry(1.72, 0.036, 0.05), headlightMaterial);
   frontLightBar.position.set(0, 0.76, -2.25);
   bodyGroup.add(frontLightBar);
+
+  // Matching crisp illuminated Foxtron center emblem on front visor bar
+  const frontEmblemBezel = new THREE.Mesh(new THREE.BoxGeometry(0.145, 0.135, 0.025), glossBlackMaterial);
+  frontEmblemBezel.position.set(0, 0.755, -2.266);
+  bodyGroup.add(frontEmblemBezel);
+
+  const frontEmblemFace = new THREE.Mesh(new THREE.PlaneGeometry(0.138, 0.128), foxtronEmblemMat);
+  frontEmblemFace.position.set(0, 0.755, -2.280);
+  frontEmblemFace.rotation.y = Math.PI;
+  bodyGroup.add(frontEmblemFace);
 
   for (const side of [-1, 1]) {
     const housing = new THREE.Mesh(new THREE.BoxGeometry(0.38, 0.13, 0.12), glossBlackMaterial);
