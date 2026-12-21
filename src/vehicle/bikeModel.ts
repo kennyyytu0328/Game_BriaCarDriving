@@ -1,5 +1,25 @@
 import * as THREE from 'three';
 
+export type ActiveBikePose =
+  | 'seated'
+  | 'standing'
+  | 'tuck'
+  | 'forearm'
+  | 'supertuck'
+  | 'superman';
+
+export type BikePoseMode = 'auto' | ActiveBikePose;
+
+export const BIKE_POSE_LABELS: Record<BikePoseMode, string> = {
+  auto: '自動 (坐/搖/趴)',
+  seated: '坐姿踩踏',
+  standing: '站姿搖車',
+  tuck: '低趴滑行',
+  forearm: '前臂支撐',
+  supertuck: '上管坐姿',
+  superman: '水平飛行',
+};
+
 export interface BikeRig {
   root: THREE.Group;
   leanGroup: THREE.Group;
@@ -14,7 +34,8 @@ export interface BikeRig {
     speed: number,
     steerAngle: number,
     isPedaling: boolean,
-    leanAngle: number
+    leanAngle: number,
+    pose?: ActiveBikePose
   ) => void;
 }
 
@@ -681,23 +702,27 @@ export function createGiantRoadBikeRig(): BikeRig {
   frontSteer.add(frontWheel);
 
   // =========================================================================
-  // 4. SCULPTED ORGANIC ROAD CYCLIST FIGURE (Zero boxy primitives!)
+  // 4. SCULPTED ARTICULATED ROAD CYCLIST RIG (Dynamic Pelvis, Spine, Head & 2-Bone Arm/Leg IK)
   // =========================================================================
   const riderGroup = new THREE.Group();
   leanGroup.add(riderGroup);
 
-  // Sculpted rounded pelvis / seated bib shorts
-  const pelvis = new THREE.Mesh(new THREE.SphereGeometry(0.145, 16, 12), bibShortsMat);
-  pelvis.scale.set(1.16, 0.78, 1.04);
-  pelvis.position.set(0, 1.075, 0.255);
-  pelvis.castShadow = true;
-  riderGroup.add(pelvis);
+  // Pelvis anchor group (moves cleanly between saddle, standing climb, supertuck top-tube, & superman)
+  const pelvisGroup = new THREE.Group();
+  pelvisGroup.position.set(0, 1.075, 0.255);
+  riderGroup.add(pelvisGroup);
 
-  // Forward-leaning sculpted aero torso (arched back, tapered waist, 3D rear jersey pockets!)
+  // Sculpted rounded pelvis / seated bib shorts
+  const pelvis = new THREE.Mesh(new THREE.SphereGeometry(0.142, 16, 12), bibShortsMat);
+  pelvis.scale.set(1.14, 0.78, 1.04);
+  pelvis.castShadow = true;
+  pelvisGroup.add(pelvis);
+
+  // Forward-leaning sculpted aero torso pivoted directly from pelvis
   const torsoPivot = new THREE.Group();
-  torsoPivot.position.set(0, 1.11, 0.215);
-  torsoPivot.rotation.x = -0.86;
-  riderGroup.add(torsoPivot);
+  torsoPivot.position.set(0, 0.035, -0.04);
+  torsoPivot.rotation.x = -0.80;
+  pelvisGroup.add(torsoPivot);
 
   const torso = new THREE.Mesh(createSculptedTorsoGeometry(), jerseyMat);
   torso.castShadow = true;
@@ -724,7 +749,7 @@ export function createGiantRoadBikeRig(): BikeRig {
   torsoPivot.add(collar);
 
   for (const side of [-1, 1]) {
-    const deltoid = new THREE.Mesh(new THREE.SphereGeometry(0.076, 12, 10), sleeveMat);
+    const deltoid = new THREE.Mesh(new THREE.SphereGeometry(0.074, 12, 10), sleeveMat);
     deltoid.scale.set(1.0, 1.05, 0.92);
     deltoid.position.set(side * 0.185, 0.44, 0.015);
     deltoid.castShadow = true;
@@ -798,38 +823,58 @@ export function createGiantRoadBikeRig(): BikeRig {
   dial.position.set(0, 0.052, 0.125);
   headPivot.add(dial);
 
-  // Sculpted arms reaching from shoulders to STI hoods (with elbow joints, cuffs & fingerless gloves)
-  const shoulderWorldY = 1.41;
-  const shoulderWorldZ = -0.14;
-  const handWorldY = headBottom.y + stemTip.y + 0.025;
-  const handWorldZ = headBottom.z + stemTip.z - 0.085;
+  // =========================================================================
+  // 4b. DYNAMIC 2-BONE ARM IK (Upper Arm + Cuff + Elbow + Forearm + Glove)
+  // =========================================================================
+  interface ArmMeshes {
+    side: number;
+    upperSleeve: THREE.Mesh;
+    cuff: THREE.Mesh;
+    elbow: THREE.Mesh;
+    forearm: THREE.Mesh;
+    glove: THREE.Mesh;
+    shoulderLocal: THREE.Vector3;
+  }
 
-  for (const side of [-1, 1]) {
-    const shPos = new THREE.Vector3(side * 0.195, shoulderWorldY, shoulderWorldZ);
-    const elbowPos = new THREE.Vector3(side * 0.228, 1.22, -0.34);
-    const handPos = new THREE.Vector3(side * 0.21, handWorldY, handWorldZ);
+  const upperArmLen = 0.355;
+  const forearmLen = 0.345;
 
-    // Tapered jersey sleeve + crisp gold/red cuff band
-    riderGroup.add(createAeroTube(shPos, elbowPos, 0.042, 0.052, sleeveMat, 1, 10));
-    const cuffA = new THREE.Vector3().lerpVectors(shPos, elbowPos, 0.70);
-    const cuffB = new THREE.Vector3().lerpVectors(shPos, elbowPos, 0.86);
-    riderGroup.add(
-      createAeroTube(cuffA, cuffB, 0.046, 0.046, side > 0 ? redAccentMat : goldAccentMat, 1, 10)
+  function makeArm(side: number): ArmMeshes {
+    const upperSleeve = new THREE.Mesh(
+      new THREE.CylinderGeometry(0.042, 0.052, upperArmLen * 0.84, 10),
+      sleeveMat
+    );
+    upperSleeve.castShadow = true;
+
+    const cuff = new THREE.Mesh(
+      new THREE.CylinderGeometry(0.044, 0.046, upperArmLen * 0.18, 10),
+      side > 0 ? redAccentMat : goldAccentMat
     );
 
-    // Smooth elbow joint sphere + tapered forearm
-    const elbowJoint = new THREE.Mesh(new THREE.SphereGeometry(0.040, 10, 8), skinMat);
-    elbowJoint.position.copy(elbowPos);
-    riderGroup.add(elbowJoint);
+    const elbow = new THREE.Mesh(new THREE.SphereGeometry(0.040, 10, 8), skinMat);
 
-    riderGroup.add(createAeroTube(elbowPos, handPos, 0.032, 0.040, skinMat, 1, 10));
+    const forearm = new THREE.Mesh(
+      new THREE.CylinderGeometry(0.032, 0.040, forearmLen, 10),
+      skinMat
+    );
+    forearm.castShadow = true;
 
-    // Sculpted fingerless cycling glove gripping STI hood
-    const glove = new THREE.Mesh(new THREE.CapsuleGeometry(0.028, 0.048, 5, 8), gloveMat);
-    glove.rotation.x = Math.PI * 0.45;
-    glove.position.copy(handPos);
-    riderGroup.add(glove);
+    const glove = new THREE.Mesh(new THREE.CapsuleGeometry(0.027, 0.046, 5, 8), gloveMat);
+
+    riderGroup.add(upperSleeve, cuff, elbow, forearm, glove);
+    return {
+      side,
+      upperSleeve,
+      cuff,
+      elbow,
+      forearm,
+      glove,
+      shoulderLocal: new THREE.Vector3(side * 0.185, 0.44, 0.015),
+    };
   }
+
+  const leftArm = makeArm(-1);
+  const rightArm = makeArm(1);
 
   // =========================================================================
   // 5. SCULPTED ANIMATED 2-SEGMENT PEDALING LEGS (Bib Shorts + Gripper + Knee + Calf + Sock + Aero Shoe)
@@ -903,6 +948,14 @@ export function createGiantRoadBikeRig(): BikeRig {
   const tmpUp = new THREE.Vector3(0, 1, 0);
   const tmpMidA = new THREE.Vector3();
   const tmpMidB = new THREE.Vector3();
+  const tmpSh = new THREE.Vector3();
+  const tmpHand = new THREE.Vector3();
+  const tmpElbow = new THREE.Vector3();
+  const tmpPole = new THREE.Vector3();
+  const tmpArmPerp = new THREE.Vector3();
+  const tmpArmMid = new THREE.Vector3();
+  const tmpArmQuat = new THREE.Quaternion();
+  const tmpFootExt = new THREE.Vector3();
 
   function positionSegment(mesh: THREE.Mesh, a: THREE.Vector3, b: THREE.Vector3): void {
     mesh.position.copy(a).add(b).multiplyScalar(0.5);
@@ -910,15 +963,206 @@ export function createGiantRoadBikeRig(): BikeRig {
     mesh.quaternion.setFromUnitVectors(tmpUp, tmpDir);
   }
 
-  function solveLegIK(leg: LegMeshes, pedalAngle: number): void {
+  // Pose parameter table for all 6 authentic road cycling postures (smoothly blended!)
+  interface PoseParams {
+    pelvisY: number;
+    pelvisZ: number;
+    torsoPitch: number;
+    headWorldPitch: number;
+    handY: number;
+    handZ: number;
+    handX: number;
+    elbowFlare: number; // outward X bias for pole vector
+    elbowDrop: number; // downward Y bias for pole vector
+    forceCoast: boolean; // lock cranks horizontally (3/9 o'clock) during aero tucks
+    legsExtend: number; // 0 = pedals, 1 = horizontal superman flight
+    rockAmp: number; // out-of-saddle frame rocking amplitude
+  }
+
+  const POSE_TABLE: Record<ActiveBikePose, PoseParams> = {
+    // 1. Standard seated road climbing/cruising (matching RIDGEWIND 坐姿踩踏!)
+    seated: {
+      pelvisY: 1.075,
+      pelvisZ: 0.255,
+      torsoPitch: -0.88,
+      headWorldPitch: -0.10,
+      handY: headBottom.y + stemTip.y + 0.025,
+      handZ: headBottom.z + stemTip.z - 0.085,
+      handX: 0.21,
+      elbowFlare: 0.24,
+      elbowDrop: 0.94,
+      forceCoast: false,
+      legsExtend: 0,
+      rockAmp: 0,
+    },
+    // 2. Out-of-the-saddle standing climb (站姿搖車)
+    standing: {
+      pelvisY: 1.145,
+      pelvisZ: 0.095,
+      torsoPitch: -0.94,
+      headWorldPitch: -0.12,
+      handY: headBottom.y + stemTip.y + 0.025,
+      handZ: headBottom.z + stemTip.z - 0.085,
+      handX: 0.215,
+      elbowFlare: 0.36,
+      elbowDrop: 0.90,
+      forceCoast: false,
+      legsExtend: 0,
+      rockAmp: 0.082,
+    },
+    // 3. Low aero drops tuck (低趴滑行)
+    tuck: {
+      pelvisY: 1.055,
+      pelvisZ: 0.265,
+      torsoPitch: -1.16,
+      headWorldPitch: -0.05,
+      handY: headBottom.y + stemTip.y - 0.068,
+      handZ: headBottom.z + stemTip.z - 0.042,
+      handX: 0.21,
+      elbowFlare: 0.16,
+      elbowDrop: 0.96,
+      forceCoast: true,
+      legsExtend: 0,
+      rockAmp: 0,
+    },
+    // 4. Invisible aerobar / forearm rest (前臂支撐)
+    forearm: {
+      pelvisY: 1.07,
+      pelvisZ: 0.23,
+      torsoPitch: -1.24,
+      headWorldPitch: -0.04,
+      handY: headBottom.y + stemTip.y + 0.045,
+      handZ: headBottom.z + stemTip.z - 0.135,
+      handX: 0.065,
+      elbowFlare: 0.04,
+      elbowDrop: 1.0,
+      forceCoast: true,
+      legsExtend: 0,
+      rockAmp: 0,
+    },
+    // 5. Top-tube supertuck (上管坐姿)
+    supertuck: {
+      pelvisY: 0.895,
+      pelvisZ: 0.04,
+      torsoPitch: -1.18,
+      headWorldPitch: -0.02,
+      handY: headBottom.y + stemTip.y + 0.02,
+      handZ: headBottom.z + stemTip.z - 0.015,
+      handX: 0.115,
+      elbowFlare: 0.28,
+      elbowDrop: 0.94,
+      forceCoast: true,
+      legsExtend: 0,
+      rockAmp: 0,
+    },
+    // 6. Horizontal aero flight (水平飛行)
+    superman: {
+      pelvisY: 1.02,
+      pelvisZ: 0.26,
+      torsoPitch: -1.48,
+      headWorldPitch: 0.02,
+      handY: headBottom.y + stemTip.y + 0.024,
+      handZ: headBottom.z + stemTip.z - 0.085,
+      handX: 0.195,
+      elbowFlare: 0.14,
+      elbowDrop: 0.95,
+      forceCoast: true,
+      legsExtend: 1.0,
+      rockAmp: 0,
+    },
+  };
+
+  // Live smoothly-blended pose state (zero GC!)
+  const curPose: PoseParams = { ...POSE_TABLE.seated };
+
+  function solveArmIK(
+    arm: ArmMeshes,
+    steerYaw: number,
+    handX: number,
+    handY: number,
+    handZ: number,
+    elbowFlare: number,
+    elbowDrop: number
+  ): void {
+    // 1. Shoulder position in riderGroup space (computed from pelvisGroup + torsoPivot transforms)
+    tmpSh.copy(arm.shoulderLocal);
+    tmpSh.applyEuler(torsoPivot.rotation);
+    tmpSh.add(torsoPivot.position);
+    tmpSh.add(pelvisGroup.position);
+
+    // 2. Hand target in frontSteer space -> rotated into riderGroup space when steering
+    const relX = arm.side * handX;
+    const relY = handY - headBottom.y;
+    const relZ = handZ - headBottom.z;
+    const cosS = Math.cos(steerYaw);
+    const sinS = Math.sin(steerYaw);
+    tmpHand.set(
+      headBottom.x + relX * cosS + relZ * sinS,
+      headBottom.y + relY,
+      headBottom.z - relX * sinS + relZ * cosS
+    );
+
+    // 3. 2-Bone IK in 3D plane defined by shoulder->hand and downward/outward elbow pole vector
+    tmpDir.subVectors(tmpHand, tmpSh);
+    const dist = THREE.MathUtils.clamp(tmpDir.length(), 0.12, upperArmLen + forearmLen - 0.015);
+    tmpDir.normalize();
+
+    tmpPole.set(arm.side * elbowFlare, -elbowDrop, 0.25).normalize();
+    // Orthonormalize pole perpendicular to shoulder->hand axis
+    tmpArmPerp.copy(tmpPole).addScaledVector(tmpDir, -tmpPole.dot(tmpDir));
+    if (tmpArmPerp.lengthSq() < 1e-5) {
+      tmpArmPerp.set(arm.side, -1, 0).normalize();
+    } else {
+      tmpArmPerp.normalize();
+    }
+
+    const cosA = THREE.MathUtils.clamp(
+      (upperArmLen * upperArmLen + dist * dist - forearmLen * forearmLen) / (2 * upperArmLen * dist),
+      -1,
+      1
+    );
+    const sinA = Math.sqrt(Math.max(0, 1 - cosA * cosA));
+
+    tmpElbow
+      .copy(tmpSh)
+      .addScaledVector(tmpDir, upperArmLen * cosA)
+      .addScaledVector(tmpArmPerp, upperArmLen * sinA);
+
+    // Position upper sleeve + colored cuff band + elbow sphere + forearm + glove
+    tmpArmMid.lerpVectors(tmpSh, tmpElbow, 0.84);
+    positionSegment(arm.upperSleeve, tmpSh, tmpArmMid);
+    positionSegment(arm.cuff, tmpArmMid, tmpElbow);
+    arm.elbow.position.copy(tmpElbow);
+    positionSegment(arm.forearm, tmpElbow, tmpHand);
+
+    arm.glove.position.copy(tmpHand);
+    tmpDir.subVectors(tmpHand, tmpElbow).normalize();
+    tmpArmQuat.setFromUnitVectors(tmpUp, tmpDir);
+    arm.glove.quaternion.copy(tmpArmQuat);
+  }
+
+  function solveLegIK(leg: LegMeshes, pedalAngle: number, legsExtend: number): void {
+    // Hip position follows live pelvisGroup position
+    leg.hipPos.set(
+      leg.side * 0.112,
+      pelvisGroup.position.y - 0.03,
+      pelvisGroup.position.z - 0.01
+    );
+
     const px = leg.side * 0.116;
     const py = bbPos.y + Math.cos(pedalAngle) * crankLen + 0.036;
     const pz = bbPos.z - Math.sin(pedalAngle) * crankLen;
     tmpFoot.set(px, py, pz);
 
+    // Horizontal superman flight smoothly lifts & extends legs behind saddle
+    if (legsExtend > 0.001) {
+      tmpFootExt.set(leg.side * 0.11, pelvisGroup.position.y - 0.03, pelvisGroup.position.z + 0.80);
+      tmpFoot.lerp(tmpFootExt, legsExtend);
+    }
+
     const dz = tmpFoot.z - leg.hipPos.z;
     const dy = tmpFoot.y - leg.hipPos.y;
-    const d = THREE.MathUtils.clamp(Math.hypot(dz, dy), 0.16, thighLen + shinLen - 0.02);
+    const d = THREE.MathUtils.clamp(Math.hypot(dz, dy), 0.16, thighLen + shinLen - 0.015);
 
     const cosAlpha = THREE.MathUtils.clamp(
       (thighLen * thighLen + d * d - shinLen * shinLen) / (2 * thighLen * d),
@@ -944,17 +1188,24 @@ export function createGiantRoadBikeRig(): BikeRig {
     positionSegment(leg.calf, tmpKnee, tmpMidB);
     positionSegment(leg.sock, tmpMidB, tmpFoot);
 
-    // Subtle realistic ankle pitch through pedal stroke
-    leg.shoe.position.set(px, py - 0.022, pz - 0.035);
-    leg.shoe.rotation.x = 0.08 + Math.sin(pedalAngle) * 0.12;
+    // Realistic ankle pitch through pedal stroke (or pointed toes in horizontal flight)
+    const pedalShoePitch = 0.08 + Math.sin(pedalAngle) * 0.14;
+    leg.shoe.position.set(
+      tmpFoot.x,
+      tmpFoot.y - THREE.MathUtils.lerp(0.022, 0.01, legsExtend),
+      tmpFoot.z - THREE.MathUtils.lerp(0.035, -0.04, legsExtend)
+    );
+    leg.shoe.rotation.x = THREE.MathUtils.lerp(pedalShoePitch, 1.35, legsExtend);
   }
 
   let crankAngle = 0;
   let smoothLean = 0;
   let blinkTime = 0;
   let currentBrake = 0;
-  solveLegIK(rightLeg, crankAngle);
-  solveLegIK(leftLeg, crankAngle + Math.PI);
+  solveLegIK(rightLeg, crankAngle, 0);
+  solveLegIK(leftLeg, crankAngle + Math.PI, 0);
+  solveArmIK(leftArm, 0, curPose.handX, curPose.handY, curPose.handZ, curPose.elbowFlare, curPose.elbowDrop);
+  solveArmIK(rightArm, 0, curPose.handX, curPose.handY, curPose.handZ, curPose.elbowFlare, curPose.elbowDrop);
 
   return {
     root,
@@ -979,33 +1230,86 @@ export function createGiantRoadBikeRig(): BikeRig {
       speed: number,
       steerAngle: number,
       isPedaling: boolean,
-      leanAngle: number
+      leanAngle: number,
+      pose: ActiveBikePose = 'seated'
     ) {
-      smoothLean += (leanAngle - smoothLean) * Math.min(1, dt * 10);
-      leanGroup.rotation.z = smoothLean;
+      const targetPose = POSE_TABLE[pose];
+      const poseLerp = 1 - Math.exp(-7.5 * dt);
 
-      frontSteer.rotation.y = steerAngle * 0.85;
+      curPose.pelvisY += (targetPose.pelvisY - curPose.pelvisY) * poseLerp;
+      curPose.pelvisZ += (targetPose.pelvisZ - curPose.pelvisZ) * poseLerp;
+      curPose.torsoPitch += (targetPose.torsoPitch - curPose.torsoPitch) * poseLerp;
+      curPose.headWorldPitch += (targetPose.headWorldPitch - curPose.headWorldPitch) * poseLerp;
+      curPose.handY += (targetPose.handY - curPose.handY) * poseLerp;
+      curPose.handZ += (targetPose.handZ - curPose.handZ) * poseLerp;
+      curPose.handX += (targetPose.handX - curPose.handX) * poseLerp;
+      curPose.elbowFlare += (targetPose.elbowFlare - curPose.elbowFlare) * poseLerp;
+      curPose.elbowDrop += (targetPose.elbowDrop - curPose.elbowDrop) * poseLerp;
+      curPose.legsExtend += (targetPose.legsExtend - curPose.legsExtend) * poseLerp;
+      curPose.rockAmp += (targetPose.rockAmp - curPose.rockAmp) * poseLerp;
+
+      const steerYaw = steerAngle * 0.85;
+      frontSteer.rotation.y = steerYaw;
 
       const wheelSpin = (speed / 0.345) * dt;
       frontWheel.rotation.x -= wheelSpin;
       rearWheel.rotation.x -= wheelSpin;
 
-      if (isPedaling && speed > 0.2) {
-        const cadence = 5.6 + Math.min(speed, 22) * 0.36;
+      const activePedaling = isPedaling && !targetPose.forceCoast && speed > 0.2;
+      if (activePedaling) {
+        const cadence = (pose === 'standing' ? 4.8 : 5.6) + Math.min(speed, 22) * 0.36;
         crankAngle += cadence * dt;
+      } else if (targetPose.forceCoast) {
+        // Lock crank horizontally (3 o'clock / 9 o'clock) during aero coasting
+        const k = Math.round((crankAngle - Math.PI * 0.5) / Math.PI);
+        const targetHoriz = Math.PI * 0.5 + k * Math.PI;
+        crankAngle += (targetHoriz - crankAngle) * Math.min(1, dt * 6.0);
       } else if (Math.abs(speed) > 0.5) {
-        const targetCoast = Math.round(crankAngle / Math.PI) * Math.PI;
+        const k = Math.round((crankAngle - Math.PI * 0.5) / Math.PI);
+        const targetCoast = Math.PI * 0.5 + k * Math.PI;
         crankAngle += (targetCoast - crankAngle) * Math.min(1, dt * 3.5);
       }
 
       crankGroup.rotation.x = -crankAngle;
-      solveLegIK(rightLeg, crankAngle);
-      solveLegIK(leftLeg, crankAngle + Math.PI);
 
-      // Natural pro cycling upper-body pedaling rhythm
-      const bob = isPedaling && speed > 1.5 ? Math.sin(crankAngle * 2) * 0.02 : 0;
-      torsoPivot.rotation.x = -0.86 + bob;
-      torsoPivot.rotation.z = isPedaling && speed > 1.5 ? Math.sin(crankAngle) * 0.048 : 0;
+      // Out-of-the-saddle frame rocking synced to pedaling stroke + corner lean
+      const rockAngle =
+        activePedaling && curPose.rockAmp > 0.002
+          ? Math.sin(crankAngle) * curPose.rockAmp
+          : 0;
+      smoothLean += (leanAngle - smoothLean) * Math.min(1, dt * 10);
+      leanGroup.rotation.z = smoothLean + rockAngle;
+      // Counter-balance rider pelvis/torso slightly against frame rocking
+      riderGroup.rotation.z = -rockAngle * 0.65;
+
+      // Update pelvis, torso, and auto-level head pitch
+      const bob = activePedaling ? Math.sin(crankAngle * 2) * 0.022 : 0;
+      pelvisGroup.position.set(0, curPose.pelvisY + bob * 0.35, curPose.pelvisZ);
+      torsoPivot.rotation.x = curPose.torsoPitch + bob;
+      torsoPivot.rotation.z = activePedaling ? Math.sin(crankAngle) * 0.042 : 0;
+      headPivot.rotation.x = -torsoPivot.rotation.x + curPose.headWorldPitch;
+
+      // Solve dynamic Leg IK & 2-Bone Arm IK every frame
+      solveLegIK(rightLeg, crankAngle, curPose.legsExtend);
+      solveLegIK(leftLeg, crankAngle + Math.PI, curPose.legsExtend);
+      solveArmIK(
+        leftArm,
+        steerYaw,
+        curPose.handX,
+        curPose.handY,
+        curPose.handZ,
+        curPose.elbowFlare,
+        curPose.elbowDrop
+      );
+      solveArmIK(
+        rightArm,
+        steerYaw,
+        curPose.handX,
+        curPose.handY,
+        curPose.handZ,
+        curPose.elbowFlare,
+        curPose.elbowDrop
+      );
 
       // Varia-style rear radar taillight pulse / bright brake mode
       blinkTime += dt;

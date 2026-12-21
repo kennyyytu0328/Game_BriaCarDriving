@@ -8,6 +8,7 @@ import { buildMountainTerrain } from './track/terrain';
 import { buildTrackMeshes } from './track/trackBuilder';
 import { createTrackData } from './track/trackData';
 import { HudController } from './ui/hud';
+import { BIKE_POSE_LABELS } from './vehicle/bikeModel';
 import { CarVisualController } from './vehicle/carEffects';
 import { CarPhysics } from './vehicle/carPhysics';
 
@@ -126,16 +127,38 @@ function initGame(): void {
   }
 
   const vehicleBtn = document.getElementById('btn-vehicle') as HTMLButtonElement | null;
+  const poseBtn = document.getElementById('btn-pose') as HTMLButtonElement | null;
+  const syncPoseButton = () => {
+    if (!poseBtn) return;
+    const isBike = carVisual.getVehicleType() === 'bike';
+    poseBtn.style.display = isBike ? '' : 'none';
+    if (isBike) {
+      const label = BIKE_POSE_LABELS[carPhysics.state.bikePoseMode];
+      poseBtn.innerHTML = `騎姿: ${label}<span class="kb-only"> (P)</span>`;
+    }
+  };
+
   const switchVehicle = () => {
     const nextType = carVisual.toggleVehicle();
     carPhysics.setVehicleType(nextType);
     if (vehicleBtn) {
       vehicleBtn.innerHTML = `座駕: ${carVisual.getVehicleLabel()}<span class="kb-only"> (V)</span>`;
     }
+    syncPoseButton();
     hud.showToast(`切換座駕：${carVisual.getVehicleLabel()}`, 1.6);
   };
   if (vehicleBtn) {
     vehicleBtn.addEventListener('click', switchVehicle);
+  }
+
+  const cycleBikePose = () => {
+    if (carVisual.getVehicleType() !== 'bike') return;
+    const nextMode = carPhysics.cycleBikePoseMode();
+    syncPoseButton();
+    hud.showToast(`騎乘姿勢：${BIKE_POSE_LABELS[nextMode]}`, 1.6);
+  };
+  if (poseBtn) {
+    poseBtn.addEventListener('click', cycleBikePose);
   }
 
   const paintBtn = document.getElementById('btn-paint') as HTMLButtonElement | null;
@@ -212,6 +235,10 @@ function initGame(): void {
       switchVehicle();
     }
 
+    if (input.toggleBikePosePressed) {
+      cycleBikePose();
+    }
+
     if (input.cycleBgmPressed) {
       audioEngine.cycleBgmTrack();
       syncBgmButton();
@@ -219,6 +246,10 @@ function initGame(): void {
     }
 
     carPhysics.update(dt, input, track);
+    if (carPhysics.state.bikePoseAutoReverted) {
+      syncPoseButton();
+      hud.showToast('煞車退出特技：自動騎姿', 1.4);
+    }
     carVisual.update(dt, carPhysics.state);
     cameraRig.update(dt, carPhysics.state);
     audioEngine.update(dt, carPhysics.state);

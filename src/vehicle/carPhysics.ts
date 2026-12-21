@@ -1,6 +1,7 @@
 import * as THREE from 'three';
 import { InputState } from '../core/input';
 import { ClosestTrackResult, ROAD_HALF_WIDTH, TrackData } from '../track/trackData';
+import { ActiveBikePose, BikePoseMode } from './bikeModel';
 
 export type VehicleType = 'bria' | 'mghs' | 'bike';
 
@@ -42,6 +43,9 @@ export interface CarState {
   driftIntensity: number; // 0..1
   isBraking: boolean;
   isPedaling: boolean;
+  bikePoseMode: BikePoseMode;
+  activeBikePose: ActiveBikePose;
+  bikePoseAutoReverted: boolean;
   rpm: number; // 0..1 normalized (RPM for car, cadence intensity for bike)
   gear: number; // car: 0=R, 1..5 | bike: 0=R, 1..11
   collisionImpact: number; // 0..1 instantaneous wall hit
@@ -96,6 +100,9 @@ export class CarPhysics {
       driftIntensity: 0,
       isBraking: false,
       isPedaling: false,
+      bikePoseMode: 'auto',
+      activeBikePose: 'seated',
+      bikePoseAutoReverted: false,
       rpm: 0.15,
       gear: 1,
       collisionImpact: 0,
@@ -119,6 +126,25 @@ export class CarPhysics {
     if (this.state.speedAbs > maxSpd) {
       this.state.velocity.setLength(maxSpd);
     }
+  }
+
+  public setBikePoseMode(mode: BikePoseMode): void {
+    this.state.bikePoseMode = mode;
+  }
+
+  public cycleBikePoseMode(): BikePoseMode {
+    const order: BikePoseMode[] = [
+      'auto',
+      'seated',
+      'standing',
+      'tuck',
+      'forearm',
+      'supertuck',
+      'superman',
+    ];
+    const next = order[(order.indexOf(this.state.bikePoseMode) + 1) % order.length];
+    this.state.bikePoseMode = next;
+    return next;
   }
 
   public resetToTrack(track: TrackData, sampleIndex = 0): void {
@@ -146,6 +172,7 @@ export class CarPhysics {
     const clampedDt = Math.min(dt, 0.05);
     this.state.collisionImpact = 0;
     this.state.backfireTriggered = false;
+    this.state.bikePoseAutoReverted = false;
 
     // 1. Compute car horizontal forward & right basis from heading (forward = -Z)
     const sinH = Math.sin(this.heading);
@@ -184,7 +211,73 @@ export class CarPhysics {
     const speedSteerScale = THREE.MathUtils.lerp(1.0, isBike ? 0.64 : 0.58, speedNorm);
     const steerAngle = input.steer * PHYSICS.MAX_STEER_ANGLE * speedSteerScale;
     this.state.steerAngle = steerAngle;
-    this.state.isPedaling = isBike && input.throttle > 0;
+
+    // Bike dynamic riding posture state machine & aero drag (CdA) calculation
+    let poseAeroMult = 1.0;
+    let standingTorqueMult = 1.0;
+    if (isBike) {
+      const isStuntPose =
+        this.state.bikePoseMode === 'forearm' ||
+        this.state.bikePoseMode === 'supertuck' ||
+        this.state.bikePoseMode === 'superman';
+      if (isStuntPose && (input.brake > 0 || input.handbrake)) {
+        this.state.bikePoseMode = 'auto';
+        this.state.bikePoseAutoReverted = true;
+      }
+
+      if (this.state.bikePoseMode === 'auto') {
+        const isUphill = this.tmpForward.y > 0.025;
+        if (
+          input.throttle > 0 &&
+          forwardSpeed > 1.2 &&
+          ((isUphill && forwardSpeed < 16.5) || forwardSpeed < 10.5)
+        ) {
+          this.state.activeBikePose = 'standing';
+        } else if (
+          forwardSpeed > 12.0 &&
+          input.throttle === 0 &&
+          input.brake === 0 &&
+          !input.handbrake
+        ) {
+          this.state.activeBikePose = 'tuck';
+        } else {
+          this.state.activeBikePose = 'seated';
+        }
+      } else {
+        this.state.activeBikePose = this.state.bikePoseMode;
+      }
+
+      switch (this.state.activeBikePose) {
+        case 'standing':
+          poseAeroMult = 1.28;
+          standingTorqueMult = 1.12;
+          break;
+        case 'tuck':
+          poseAeroMult = 0.71;
+          break;
+        case 'forearm':
+          poseAeroMult = 0.76;
+          break;
+        case 'supertuck':
+          poseAeroMult = 0.64;
+          break;
+        case 'superman':
+          poseAeroMult = 0.55;
+          break;
+        default:
+          poseAeroMult = 1.0;
+          break;
+      }
+    } else {
+      this.state.activeBikePose = 'seated';
+    }
+
+    const isAeroCoastPose =
+      this.state.activeBikePose === 'tuck' ||
+      this.state.activeBikePose === 'forearm' ||
+      this.state.activeBikePose === 'supertuck' ||
+      this.state.activeBikePose === 'superman';
+    this.state.isPedaling = isBike && input.throttle > 0 && !isAeroCoastPose;
 
     // 3. Longitudinal acceleration / braking (with subtle gravity slope feel on bike!)
     let accel = 0;
@@ -192,7 +285,7 @@ export class CarPhysics {
 
     if (input.throttle > 0) {
       const lowEnd = Math.max(0, 1 - absForward / (isBike ? 13 : 18)) * launchBoost;
-      accel += input.throttle * (baseAccel + lowEnd);
+      accel += input.throttle * (baseAccel + lowEnd) * standingTorqueMult;
     }
 
     if (input.brake > 0) {
@@ -210,10 +303,10 @@ export class CarPhysics {
       accel += slopeGravity;
     }
 
-    // Natural rolling & aerodynamic drag
+    // Natural rolling & aerodynamic drag (CdA scaled dynamically by riding posture!)
     if (absForward > 0.05) {
       const coastDrag = isBike ? 0.85 : PHYSICS.COAST_DRAG;
-      const aeroDrag = isBike ? 0.0024 : PHYSICS.AERO_DRAG;
+      const aeroDrag = (isBike ? 0.0024 : PHYSICS.AERO_DRAG) * poseAeroMult;
       const drag = coastDrag + aeroDrag * forwardSpeed * forwardSpeed;
       accel -= Math.sign(forwardSpeed) * drag;
     } else if (input.throttle === 0 && input.brake === 0) {

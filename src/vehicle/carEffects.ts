@@ -290,7 +290,8 @@ export class CarVisualController {
         state.speed,
         state.steerAngle,
         state.isPedaling,
-        state.leanAngle
+        state.leanAngle,
+        state.activeBikePose
       );
     } else if (state.vehicleType === 'mghs') {
       this.updateCarRig(this.mgHsRig, dt, state, 0.375, brakeIntensity);
