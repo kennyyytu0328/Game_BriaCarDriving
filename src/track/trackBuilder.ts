@@ -114,6 +114,134 @@ function createBoardwalkTexture(): THREE.CanvasTexture {
   return tex;
 }
 
+/**
+ * Authentic Taiwanese Old Street interlocking stone-paver texture (石板磚 + 紅磚滾邊, Photos 1-3).
+ */
+function createOldStreetPaverTexture(): THREE.CanvasTexture {
+  const width = 512;
+  const height = 512;
+  const canvas = document.createElement('canvas');
+  canvas.width = width;
+  canvas.height = height;
+  const ctx = canvas.getContext('2d')!;
+
+  // Mortar base
+  ctx.fillStyle = '#9b948a';
+  ctx.fillRect(0, 0, width, height);
+
+  let seed = 10947;
+  const rand = () => {
+    seed = (seed * 1664525 + 1013904223) >>> 0;
+    return seed / 4294967296;
+  };
+
+  // Outer red-brick border strips (Photo 1 iconic red-brick gutter edges)
+  const borderW = Math.floor(width * 0.085);
+  const redBrickH = 16;
+  for (let side = 0; side < 2; side++) {
+    const startX = side === 0 ? 0 : width - borderW;
+    for (let y = 0; y < height; y += redBrickH) {
+      const r = 158 + Math.floor((rand() - 0.5) * 26);
+      const g = 74 + Math.floor((rand() - 0.5) * 18);
+      const b = 56 + Math.floor((rand() - 0.5) * 14);
+      ctx.fillStyle = `rgb(${r},${g},${b})`;
+      ctx.fillRect(startX + 2, y + 1, borderW - 4, redBrickH - 2);
+    }
+  }
+
+  // Dark granite gutter curb strips right inside the red-brick edge
+  const gutterW = Math.floor(width * 0.032);
+  ctx.fillStyle = '#6f6b66';
+  ctx.fillRect(borderW, 0, gutterW, height);
+  ctx.fillRect(width - borderW - gutterW, 0, gutterW, height);
+
+  // Subtle metallic drainage grates along the gutter
+  ctx.fillStyle = '#3d4045';
+  for (let y = 24; y < height; y += 128) {
+    ctx.fillRect(borderW + 3, y, gutterW - 6, 36);
+    ctx.fillRect(width - borderW - gutterW + 3, y, gutterW - 6, 36);
+  }
+
+  // Interlocking warm beige-grey granite pavers across the main carriageway
+  const innerStart = borderW + gutterW;
+  const innerW = width - innerStart * 2;
+  const cols = 8;
+  const rows = 16;
+  const tileW = innerW / cols;
+  const tileH = height / rows;
+
+  for (let row = 0; row < rows; row++) {
+    const stagger = (row % 2) * (tileW * 0.5);
+    for (let col = -1; col <= cols; col++) {
+      const x0 = innerStart + col * tileW + stagger;
+      const y0 = row * tileH;
+      const drawX = Math.max(innerStart, x0 + 1.5);
+      const drawRight = Math.min(innerStart + innerW, x0 + tileW - 1.5);
+      if (drawRight <= drawX) continue;
+
+      const base = 194 + Math.floor((rand() - 0.5) * 26);
+      const warm = Math.floor((rand() - 0.5) * 10);
+      ctx.fillStyle = `rgb(${base + 6 + warm},${base + warm},${base - 9})`;
+      ctx.fillRect(drawX, y0 + 1.5, drawRight - drawX, tileH - 3);
+    }
+  }
+
+  // Fine stone grain speckles so pavers feel tactile up close
+  for (let i = 0; i < 6500; i++) {
+    const x = rand() * width;
+    const y = rand() * height;
+    ctx.fillStyle = rand() < 0.5 ? 'rgba(90,82,74,0.12)' : 'rgba(255,250,240,0.15)';
+    ctx.fillRect(x, y, 2, 2);
+  }
+
+  const tex = new THREE.CanvasTexture(canvas);
+  tex.wrapS = THREE.ClampToEdgeWrapping;
+  tex.wrapT = THREE.RepeatWrapping;
+  tex.anisotropy = 8;
+  tex.colorSpace = THREE.SRGBColorSpace;
+  return tex;
+}
+
+/**
+ * Weathered Taiwanese country-town lane asphalt for the outskirts of Old Street.
+ */
+function createCountryLaneTexture(): THREE.CanvasTexture {
+  const width = 512;
+  const height = 512;
+  const canvas = document.createElement('canvas');
+  canvas.width = width;
+  canvas.height = height;
+  const ctx = canvas.getContext('2d')!;
+
+  ctx.fillStyle = '#4a4d50';
+  ctx.fillRect(0, 0, width, height);
+
+  for (let i = 0; i < 8000; i++) {
+    const x = Math.random() * width;
+    const y = Math.random() * height;
+    const shade = 58 + Math.floor(Math.random() * 28);
+    ctx.fillStyle = `rgb(${shade},${shade + 1},${shade + 2})`;
+    ctx.fillRect(x, y, 2, 2);
+  }
+
+  // Crisp white rural edge lines
+  ctx.fillStyle = '#eaece8';
+  ctx.fillRect(width * 0.055, 0, width * 0.02, height);
+  ctx.fillRect(width * 0.925, 0, width * 0.02, height);
+
+  // Dashed yellow rural centerline
+  ctx.fillStyle = '#e5b82e';
+  ctx.fillRect(width * 0.488, height * 0.1, width * 0.024, height * 0.32);
+  ctx.fillRect(width * 0.488, height * 0.6, width * 0.024, height * 0.32);
+
+  const tex = new THREE.CanvasTexture(canvas);
+  tex.wrapS = THREE.ClampToEdgeWrapping;
+  tex.wrapT = THREE.RepeatWrapping;
+  tex.anisotropy = 8;
+  tex.colorSpace = THREE.SRGBColorSpace;
+  return tex;
+}
+
 function createStartBannerTexture(title: string, bgColor: string): THREE.CanvasTexture {
   const canvas = document.createElement('canvas');
   canvas.width = 512;
@@ -144,9 +272,14 @@ function createStartBannerTexture(title: string, bgColor: string): THREE.CanvasT
 
 export function buildTrackMeshes(track: TrackData): THREE.Group {
   const isCoastal = track.routeId === 'coastal';
+  const isOldStreet = track.routeId === 'oldstreet';
   const cfg = ROUTE_CONFIGS[track.routeId];
   const group = new THREE.Group();
-  group.name = isCoastal ? 'CoastalSunshineTrack' : 'Route9Track';
+  group.name = isCoastal
+    ? 'CoastalSunshineTrack'
+    : isOldStreet
+      ? 'OldStreetTrack'
+      : 'Route9Track';
 
   const { samples, totalLength } = track;
   const n = samples.length;
@@ -157,6 +290,7 @@ export function buildTrackMeshes(track: TrackData): THREE.Group {
   const roadUvs: number[] = [];
   const asphaltIndices: number[] = [];
   const boardwalkIndices: number[] = [];
+  const paverIndices: number[] = [];
 
   const skirtPositions: number[] = [];
   const skirtNormals: number[] = [];
@@ -222,8 +356,13 @@ export function buildTrackMeshes(track: TrackData): THREE.Group {
 
     if (i < n) {
       const base = i * 2;
-      const targetIndices =
-        isCoastal && s.coastalSector === 'boardwalk' ? boardwalkIndices : asphaltIndices;
+      const targetIndices = isOldStreet
+        ? s.oldStreetSector === 'country_lane'
+          ? asphaltIndices
+          : paverIndices
+        : isCoastal && s.coastalSector === 'boardwalk'
+          ? boardwalkIndices
+          : asphaltIndices;
       targetIndices.push(base, base + 1, base + 2, base + 1, base + 3, base + 2);
 
       const sBase = i * 4;
@@ -244,13 +383,30 @@ export function buildTrackMeshes(track: TrackData): THREE.Group {
     roadGeo.setIndex(asphaltIndices);
 
     const roadMat = new THREE.MeshStandardMaterial({
-      map: createRoadTexture(isCoastal),
+      map: isOldStreet ? createCountryLaneTexture() : createRoadTexture(isCoastal),
       roughness: 0.85,
       metalness: 0.05,
     });
     const roadMesh = new THREE.Mesh(roadGeo, roadMat);
     roadMesh.receiveShadow = true;
     group.add(roadMesh);
+  }
+
+  if (paverIndices.length > 0) {
+    const paverGeo = new THREE.BufferGeometry();
+    paverGeo.setAttribute('position', posAttr.clone());
+    paverGeo.setAttribute('normal', normAttr.clone());
+    paverGeo.setAttribute('uv', uvAttr.clone());
+    paverGeo.setIndex(paverIndices);
+
+    const paverMat = new THREE.MeshStandardMaterial({
+      map: createOldStreetPaverTexture(),
+      roughness: 0.9,
+      metalness: 0.02,
+    });
+    const paverMesh = new THREE.Mesh(paverGeo, paverMat);
+    paverMesh.receiveShadow = true;
+    group.add(paverMesh);
   }
 
   if (boardwalkIndices.length > 0) {
@@ -284,9 +440,11 @@ export function buildTrackMeshes(track: TrackData): THREE.Group {
   skirtMesh.receiveShadow = true;
   group.add(skirtMesh);
 
-  // 2. Guardrails / Coastal Railings
+  // 2. Guardrails / Coastal Railings / Old Street Curbs
   if (isCoastal) {
     buildCoastalRailings(track, group);
+  } else if (isOldStreet) {
+    buildOldStreetCurbs(track, group);
   } else {
     buildMountainGuardrails(track, group);
   }
@@ -602,4 +760,96 @@ function buildCoastalRailings(track: TrackData, group: THREE.Group): void {
     mesh.instanceMatrix.needsUpdate = true;
     group.add(mesh);
   }
+}
+
+/**
+ * Low raised concrete/red-brick sidewalks & street curbs for the Old Street route,
+ * providing clean framing between the stone-paver street and shop-house arcades (騎樓).
+ */
+function buildOldStreetCurbs(track: TrackData, group: THREE.Group): void {
+  const { samples } = track;
+  const n = samples.length;
+
+  const curbPositions: number[] = [];
+  const curbNormals: number[] = [];
+  const curbIndices: number[] = [];
+
+  const innerPt = new THREE.Vector3();
+  const topInnerPt = new THREE.Vector3();
+  const topOuterPt = new THREE.Vector3();
+
+  for (const side of [-1, 1]) {
+    const baseVertexOffset = curbPositions.length / 3;
+    const innerEdge = ROAD_HALF_WIDTH + 0.02;
+    const outerEdge = ROAD_HALF_WIDTH + 3.4;
+    const curbHeight = 0.16;
+
+    for (let i = 0; i <= n; i++) {
+      const s = samples[i % n];
+      const h = s.oldStreetSector === 'country_lane' ? 0.08 : curbHeight;
+      const w = s.oldStreetSector === 'country_lane' ? ROAD_HALF_WIDTH + 1.15 : outerEdge;
+
+      innerPt.copy(s.position).addScaledVector(s.right, side * innerEdge);
+      topInnerPt.copy(innerPt).addScaledVector(s.normal, h);
+      topOuterPt
+        .copy(s.position)
+        .addScaledVector(s.right, side * w)
+        .addScaledVector(s.normal, h);
+
+      // 3 vertices per cross-section: bottom curb face, top curb edge, outer sidewalk edge
+      curbPositions.push(
+        innerPt.x,
+        innerPt.y - 0.04,
+        innerPt.z,
+        topInnerPt.x,
+        topInnerPt.y,
+        topInnerPt.z,
+        topOuterPt.x,
+        topOuterPt.y,
+        topOuterPt.z
+      );
+
+      curbNormals.push(
+        -side * s.right.x,
+        -side * s.right.y,
+        -side * s.right.z,
+        s.normal.x,
+        s.normal.y,
+        s.normal.z,
+        s.normal.x,
+        s.normal.y,
+        s.normal.z
+      );
+
+      if (i < n) {
+        const b0 = baseVertexOffset + i * 3;
+        const b1 = b0 + 3;
+        if (side === 1) {
+          // Curb vertical riser (faces -X toward road)
+          curbIndices.push(b0, b0 + 1, b1, b0 + 1, b1 + 1, b1);
+          // Sidewalk flat top (faces +Y upward)
+          curbIndices.push(b0 + 1, b0 + 2, b1 + 1, b0 + 2, b1 + 2, b1 + 1);
+        } else {
+          // Curb vertical riser (faces +X toward road)
+          curbIndices.push(b0, b1, b0 + 1, b0 + 1, b1, b1 + 1);
+          // Sidewalk flat top (faces +Y upward)
+          curbIndices.push(b0 + 1, b1 + 1, b0 + 2, b0 + 2, b1 + 1, b1 + 2);
+        }
+      }
+    }
+  }
+
+  const curbGeo = new THREE.BufferGeometry();
+  curbGeo.setAttribute('position', new THREE.Float32BufferAttribute(curbPositions, 3));
+  curbGeo.setAttribute('normal', new THREE.Float32BufferAttribute(curbNormals, 3));
+  curbGeo.setIndex(curbIndices);
+
+  const curbMat = new THREE.MeshStandardMaterial({
+    color: 0xb9aea2,
+    roughness: 0.92,
+    metalness: 0.02,
+  });
+  const curbMesh = new THREE.Mesh(curbGeo, curbMat);
+  curbMesh.receiveShadow = true;
+  group.add(curbMesh);
 }

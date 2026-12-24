@@ -109,6 +109,9 @@ export function buildTerrain(track: TrackData): TerrainData {
   if (track.routeId === 'coastal') {
     return buildCoastalTerrain(track);
   }
+  if (track.routeId === 'oldstreet') {
+    return buildOldStreetTerrain(track);
+  }
   return buildMountainTerrain(track);
 }
 
@@ -436,6 +439,136 @@ export function buildCoastalTerrain(track: TrackData): TerrainData {
   const mesh = new THREE.Mesh(geo, mat);
   mesh.receiveShadow = true;
   mesh.name = 'CoastalTerrain';
+
+  return makeTerrainData(mesh, minX, maxX, minZ, maxZ, segsX, segsZ, heightGrid);
+}
+
+/**
+ * Generates a Hakka valley & town terrain for the Nostalgic Old Street route:
+ * - Flat town footprint along main_street & temple_plaza so 2-3F shop-houses sit flush
+ * - Sunlit terraced green rice paddies & farmland along country_lane
+ * - Gentle rolling Taiwanese foothills rising in the distance behind rooftops (Photo 3)
+ */
+export function buildOldStreetTerrain(track: TrackData): TerrainData {
+  const { samples } = track;
+
+  let minX = Infinity;
+  let maxX = -Infinity;
+  let minZ = Infinity;
+  let maxZ = -Infinity;
+  for (let i = 0; i < samples.length; i++) {
+    const p = samples[i].position;
+    if (p.x < minX) minX = p.x;
+    if (p.x > maxX) maxX = p.x;
+    if (p.z < minZ) minZ = p.z;
+    if (p.z > maxZ) maxZ = p.z;
+  }
+
+  const margin = 240;
+  minX -= margin;
+  maxX += margin;
+  minZ -= margin;
+  maxZ += margin;
+
+  const sizeX = maxX - minX;
+  const sizeZ = maxZ - minZ;
+  const centerX = (minX + maxX) * 0.5;
+  const centerZ = (minZ + maxZ) * 0.5;
+
+  const segsX = 180;
+  const segsZ = 180;
+
+  const geo = new THREE.PlaneGeometry(sizeX, sizeZ, segsX, segsZ);
+  geo.rotateX(-Math.PI / 2);
+  geo.translate(centerX, 0, centerZ);
+
+  const posAttr = geo.attributes.position as THREE.BufferAttribute;
+  const colors = new Float32Array(posAttr.count * 3);
+  const heightGrid = new Float32Array(posAttr.count);
+
+  const cTownGround = new THREE.Color(0x9a948c);
+  const cPaddyBright = new THREE.Color(0x6d9c42);
+  const cPaddyDeep = new THREE.Color(0x4b7d31);
+  const cPaddyGold = new THREE.Color(0x8fa349);
+  const cFoothill = new THREE.Color(0x3a642d);
+  const cDistantRidge = new THREE.Color(0x2d5128);
+  const tempColor = new THREE.Color();
+
+  const clearance: TrackClearanceXZ = {
+    dist: 0,
+    nearestY: 10,
+    nearestCurv: 0,
+    signedLateral: 0,
+    nearestT: 0,
+    coastalSector: 'boardwalk',
+    oldStreetSector: 'main_street',
+  };
+
+  for (let v = 0; v < posAttr.count; v++) {
+    const vx = posAttr.getX(v);
+    const vz = posAttr.getZ(v);
+
+    track.distanceToCenterlineXZ(vx, vz, clearance);
+    const { dist, nearestY, oldStreetSector } = clearance;
+    const isTown = oldStreetSector !== 'country_lane';
+    const flatRadius = isTown ? ROAD_HALF_WIDTH + 22 : ROAD_HALF_WIDTH + 5;
+
+    let y: number;
+    if (dist < ROAD_HALF_WIDTH + 2.5) {
+      y = nearestY - 0.55;
+      tempColor.copy(cTownGround);
+    } else if (dist < flatRadius) {
+      y = nearestY - 0.25;
+      if (isTown) {
+        tempColor.copy(cTownGround);
+      } else {
+        tempColor.copy(cPaddyBright);
+      }
+    } else {
+      const hillBlend = THREE.MathUtils.smoothstep(dist, flatRadius + 24, flatRadius + 150);
+      const wave =
+        Math.sin(vx * 0.009 + 0.5) * Math.cos(vz * 0.0085 - 0.4) * 26 +
+        Math.sin(vx * 0.022 - vz * 0.018) * 10;
+      const ridgeRise = Math.max(0, (dist - (flatRadius + 22)) * 0.28);
+      y = nearestY - 0.25 + (Math.max(0, wave + 12) + ridgeRise) * hillBlend;
+
+      if (hillBlend < 0.28) {
+        // Flat Hakka valley rice paddies / farmland patchwork
+        const cell =
+          ((Math.floor(vx / 34) * 7 + Math.floor(vz / 34) * 13) % 3 + 3) % 3;
+        if (cell === 0) tempColor.copy(cPaddyBright);
+        else if (cell === 1) tempColor.copy(cPaddyDeep);
+        else tempColor.copy(cPaddyGold);
+        if (isTown && dist < flatRadius + 14) {
+          tempColor.lerp(cTownGround, 1 - (dist - flatRadius) / 14);
+        }
+      } else {
+        tempColor
+          .copy(cFoothill)
+          .lerp(cDistantRidge, THREE.MathUtils.clamp((y - 24) / 55, 0, 1));
+      }
+    }
+
+    posAttr.setY(v, y);
+    heightGrid[v] = y;
+    colors[v * 3] = tempColor.r;
+    colors[v * 3 + 1] = tempColor.g;
+    colors[v * 3 + 2] = tempColor.b;
+  }
+
+  geo.setAttribute('color', new THREE.BufferAttribute(colors, 3));
+  geo.computeVertexNormals();
+
+  const mat = new THREE.MeshStandardMaterial({
+    vertexColors: true,
+    roughness: 0.94,
+    metalness: 0.02,
+    flatShading: true,
+  });
+
+  const mesh = new THREE.Mesh(geo, mat);
+  mesh.receiveShadow = true;
+  mesh.name = 'OldStreetTerrain';
 
   return makeTerrainData(mesh, minX, maxX, minZ, maxZ, segsX, segsZ, heightGrid);
 }

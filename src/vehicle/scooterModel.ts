@@ -148,8 +148,8 @@ function createRacingHelmetTexture(isWhiteScooter: boolean): THREE.CanvasTexture
 }
 
 /**
- * Technical black hooded motorcycle riding jacket texture (Photo 3):
- * Matte windproof fabric, seam paneling, shoulder armor stitching & reflective rear piping.
+ * Technical two-tone motorcycle riding jacket texture:
+ * Slate-charcoal shoulder yoke & spine contour + matte dark torso so 3D posture reads clearly!
  */
 function createRidingJacketTexture(): THREE.CanvasTexture {
   const canvas = document.createElement('canvas');
@@ -157,45 +157,41 @@ function createRidingJacketTexture(): THREE.CanvasTexture {
   canvas.height = 512;
   const ctx = canvas.getContext('2d')!;
 
-  ctx.fillStyle = '#1b1e24';
+  ctx.fillStyle = '#252a32';
   ctx.fillRect(0, 0, 512, 512);
 
   // Subtle windproof nylon fabric grain
   for (let i = 0; i < 4500; i++) {
     const x = Math.random() * 512;
     const y = Math.random() * 512;
-    const s = 22 + Math.floor(Math.random() * 16);
-    ctx.fillStyle = `rgb(${s},${s + 2},${s + 5})`;
+    const s = 34 + Math.floor(Math.random() * 18);
+    ctx.fillStyle = `rgb(${s},${s + 3},${s + 7})`;
     ctx.fillRect(x, y, 2, 2);
   }
 
+  // Lighter slate-grey upper shoulder yoke so shoulder width & lean read sharply from chase cam
+  ctx.fillStyle = '#3d4654';
+  ctx.fillRect(0, 0, 512, 152);
+
   // Ergonomic back panel seams (left/right vertical + horizontal shoulder yoke)
-  ctx.strokeStyle = '#313742';
+  ctx.strokeStyle = '#536070';
   ctx.lineWidth = 5;
   ctx.beginPath();
-  ctx.moveTo(0, 145);
-  ctx.lineTo(512, 145);
-  ctx.moveTo(150, 145);
-  ctx.lineTo(175, 480);
-  ctx.moveTo(362, 145);
-  ctx.lineTo(337, 480);
+  ctx.moveTo(0, 152);
+  ctx.lineTo(512, 152);
+  ctx.moveTo(154, 152);
+  ctx.lineTo(176, 465);
+  ctx.moveTo(358, 152);
+  ctx.lineTo(336, 465);
   ctx.stroke();
 
-  // Subtle reflective piping stripe across upper back
-  ctx.fillStyle = '#9aa8b8';
-  ctx.fillRect(145, 142, 222, 4);
+  // Crisp silver-white reflective piping stripe across upper back
+  ctx.fillStyle = '#cfd9e3';
+  ctx.fillRect(128, 148, 256, 6);
 
-  // Subtle ribbed jacket hem & lower back fabric creases
-  ctx.fillStyle = '#121519';
-  ctx.fillRect(0, 445, 512, 67);
-  ctx.strokeStyle = 'rgba(255,255,255,0.06)';
-  ctx.lineWidth = 3;
-  for (let y = 330; y <= 425; y += 26) {
-    ctx.beginPath();
-    ctx.moveTo(110, y);
-    ctx.quadraticCurveTo(256, y + 10, 402, y);
-    ctx.stroke();
-  }
+  // Lower jacket hem & subtle lumbar waist cinch
+  ctx.fillStyle = '#181c22';
+  ctx.fillRect(0, 448, 512, 64);
 
   const tex = new THREE.CanvasTexture(canvas);
   tex.colorSpace = THREE.SRGBColorSpace;
@@ -884,10 +880,14 @@ export function createSportScooterRig(): ScooterRig {
   }
 
   // =========================================================================
-  // 4. DETAILED TAIWANESE TOUGE RIDER (Photo 3: SHOEI Helmet, Hooded Jacket, Jeans & Sneakers)
+  // 4. NATURAL PROPORTIONED TAIWANESE SCOOTER RIDER
+  // Seated comfortably on the mid-saddle with visible denim thighs/knees flanking the leg-shield,
+  // sneakers resting on the floorboard, relaxed forward scooter torso lean (~16 deg),
+  // dropped natural elbows, and hands locked directly onto the handlebar grips.
   // =========================================================================
   const riderRoot = new THREE.Group();
-  riderRoot.position.set(0, 0.83, 0.14);
+  // Seated slightly further forward on the rider portion of the stepped saddle (z = 0.08, y = 0.80)
+  riderRoot.position.set(0, 0.80, 0.08);
   leanGroup.add(riderRoot);
 
   let helmetTex = createRacingHelmetTexture(false);
@@ -903,169 +903,180 @@ export function createSportScooterRig(): ScooterRig {
   });
   const jacketMat = new THREE.MeshStandardMaterial({
     map: createRidingJacketTexture(),
-    roughness: 0.78,
+    roughness: 0.74,
     metalness: 0.06,
   });
   const sleeveMat = new THREE.MeshStandardMaterial({
-    color: 0x1a1e24,
-    roughness: 0.82,
+    color: 0x2c333d,
+    roughness: 0.78,
+  });
+  const hoodMat = new THREE.MeshStandardMaterial({
+    color: 0x454f5e,
+    roughness: 0.8,
   });
   const denimMat = new THREE.MeshStandardMaterial({
     map: createDenimTexture(),
-    roughness: 0.88,
+    roughness: 0.86,
     metalness: 0.02,
   });
   const gloveMat = new THREE.MeshStandardMaterial({
-    color: 0x13161a,
-    roughness: 0.65,
+    color: 0x181c22,
+    roughness: 0.62,
   });
   const sneakerUpperMat = new THREE.MeshStandardMaterial({
-    color: 0x16181c,
-    roughness: 0.8,
+    color: 0x20242a,
+    roughness: 0.78,
   });
   const sneakerWhiteMat = new THREE.MeshStandardMaterial({
     color: 0xf0f2f5,
-    roughness: 0.7,
+    roughness: 0.68,
   });
 
-  // Sculpted denim-clad pelvis/hips seated naturally on the rider saddle
-  const pelvis = new THREE.Mesh(new THREE.SphereGeometry(0.175, 14, 10), denimMat);
-  pelvis.scale.set(1.02, 0.68, 0.92);
-  pelvis.position.set(0, 0.02, 0.02);
+  // Sculpted denim-clad pelvis/hips seated firmly on the saddle (wider & clearly visible!)
+  const pelvis = new THREE.Mesh(new THREE.SphereGeometry(0.185, 16, 12), denimMat);
+  pelvis.scale.set(1.12, 0.66, 0.96);
+  pelvis.position.set(0, 0.03, 0.02);
   pelvis.castShadow = true;
   riderRoot.add(pelvis);
 
-  // Upper torso rig (leans forward subtly with speed & looks into corners)
+  // Subtle leather belt dividing jacket from jeans so waist proportion reads clearly
+  const belt = new THREE.Mesh(
+    new THREE.CylinderGeometry(0.168, 0.174, 0.042, 14),
+    gloveMat
+  );
+  belt.scale.set(1.06, 1.0, 0.86);
+  belt.position.set(0, 0.11, 0.0);
+  riderRoot.add(belt);
+
+  // Upper torso rig (natural ~16 deg relaxed scooter lean, pivots slightly into corners)
   const torsoGroup = new THREE.Group();
-  torsoGroup.position.set(0, 0.08, 0.01);
+  torsoGroup.position.set(0, 0.12, 0.0);
   riderRoot.add(torsoGroup);
 
-  // Anatomical sculpted riding jacket torso (lower back + broad upper back/lats + shoulders)
-  const lowerTorso = new THREE.Mesh(new THREE.CylinderGeometry(0.155, 0.162, 0.24, 14), jacketMat);
-  lowerTorso.scale.set(1.06, 1.0, 0.84);
-  lowerTorso.position.set(0, 0.13, -0.02);
-  lowerTorso.rotation.x = -0.26;
+  // Realistic adult torso proportions (~0.52m from waist to shoulder top)
+  const lowerTorso = new THREE.Mesh(new THREE.CylinderGeometry(0.162, 0.165, 0.28, 16), jacketMat);
+  lowerTorso.scale.set(1.08, 1.0, 0.82);
+  lowerTorso.position.set(0, 0.14, -0.025);
+  lowerTorso.rotation.x = -0.22;
   lowerTorso.castShadow = true;
   torsoGroup.add(lowerTorso);
 
-  const upperTorso = new THREE.Mesh(new THREE.CylinderGeometry(0.185, 0.155, 0.26, 14), jacketMat);
-  upperTorso.scale.set(1.14, 1.0, 0.8);
-  upperTorso.position.set(0, 0.34, -0.085);
-  upperTorso.rotation.x = -0.34;
+  const upperTorso = new THREE.Mesh(new THREE.CylinderGeometry(0.195, 0.162, 0.30, 16), jacketMat);
+  upperTorso.scale.set(1.18, 1.0, 0.78);
+  upperTorso.position.set(0, 0.39, -0.085);
+  upperTorso.rotation.x = -0.26;
   upperTorso.castShadow = true;
   torsoGroup.add(upperTorso);
 
-  // Draped black jacket hood resting behind the neck/collar (Photo 3 signature detail!)
-  const jacketHood = new THREE.Mesh(new THREE.SphereGeometry(0.115, 12, 10), sleeveMat);
-  jacketHood.scale.set(1.25, 0.55, 0.95);
-  jacketHood.position.set(0, 0.46, -0.03);
-  jacketHood.rotation.x = 0.28;
+  // Contrasting slate-grey jacket hood resting behind collar
+  const jacketHood = new THREE.Mesh(new THREE.SphereGeometry(0.112, 12, 10), hoodMat);
+  jacketHood.scale.set(1.22, 0.48, 0.92);
+  jacketHood.position.set(0, 0.52, -0.03);
+  jacketHood.rotation.x = 0.25;
   jacketHood.castShadow = true;
   torsoGroup.add(jacketHood);
 
-  // Shoulder caps (gives realistic motorcycle jacket shoulder silhouette instead of stick arms!)
+  // Broad, natural jacket shoulders
   for (const side of [-1, 1]) {
-    const shCap = new THREE.Mesh(new THREE.SphereGeometry(0.072, 10, 8), sleeveMat);
-    shCap.scale.set(1.05, 0.92, 1.0);
-    shCap.position.set(side * 0.205, 0.42, -0.1);
+    const shCap = new THREE.Mesh(new THREE.SphereGeometry(0.074, 10, 8), hoodMat);
+    shCap.scale.set(1.06, 0.9, 1.0);
+    shCap.position.set(side * 0.22, 0.49, -0.1);
     shCap.castShadow = true;
     torsoGroup.add(shCap);
   }
 
-  // SHOEI-Style Graphic Full-Face Racing Helmet + Rear Aero Wing + Chin Action-Cam (Photo 3!)
+  // Proportionate SHOEI Full-Face Helmet (properly sized relative to adult shoulders!)
   const headGroup = new THREE.Group();
-  headGroup.position.set(0, 0.57, -0.17);
+  headGroup.position.set(0, 0.67, -0.145);
   torsoGroup.add(headGroup);
 
-  // Neck gaiter
-  const neck = new THREE.Mesh(new THREE.CylinderGeometry(0.055, 0.068, 0.09, 10), sleeveMat);
+  const neck = new THREE.Mesh(new THREE.CylinderGeometry(0.054, 0.068, 0.10, 10), sleeveMat);
   neck.position.set(0, -0.095, 0.01);
   headGroup.add(neck);
 
-  // Main graphic helmet shell (rotated so back emblem faces +Z chase camera!)
-  const helmetShell = new THREE.Mesh(new THREE.SphereGeometry(0.138, 20, 16), helmetMat);
-  helmetShell.scale.set(0.95, 1.02, 1.14);
+  const helmetShell = new THREE.Mesh(new THREE.SphereGeometry(0.132, 20, 16), helmetMat);
+  helmetShell.scale.set(0.94, 1.02, 1.12);
   helmetShell.rotation.y = -Math.PI / 2;
   helmetShell.castShadow = true;
   headGroup.add(helmetShell);
 
-  // Sculpted chin bar + chin-mounted action camera (Photo 3!)
-  const chinGuard = new THREE.Mesh(new THREE.BoxGeometry(0.165, 0.095, 0.135), darkMetalMat);
-  chinGuard.position.set(0, -0.052, -0.08);
+  const chinGuard = new THREE.Mesh(new THREE.BoxGeometry(0.155, 0.088, 0.125), darkMetalMat);
+  chinGuard.position.set(0, -0.05, -0.075);
   headGroup.add(chinGuard);
 
-  const actionCam = new THREE.Mesh(new THREE.BoxGeometry(0.055, 0.04, 0.032), innerPlasticMat);
-  actionCam.position.set(0, -0.052, -0.16);
+  const actionCam = new THREE.Mesh(new THREE.BoxGeometry(0.05, 0.038, 0.03), innerPlasticMat);
+  actionCam.position.set(0, -0.05, -0.15);
   headGroup.add(actionCam);
 
-  // Prominent glossy black rear aero diffuser spoiler (visible from chase cam!)
-  const aeroWing = new THREE.Mesh(new THREE.BoxGeometry(0.15, 0.032, 0.085), innerPlasticMat);
-  aeroWing.position.set(0, 0.052, 0.13);
+  const aeroWing = new THREE.Mesh(new THREE.BoxGeometry(0.142, 0.028, 0.078), innerPlasticMat);
+  aeroWing.position.set(0, 0.05, 0.124);
   aeroWing.rotation.x = 0.26;
   headGroup.add(aeroWing);
 
-  // Dark tinted racing visor
   const visor = new THREE.Mesh(
-    new THREE.SphereGeometry(0.134, 16, 10, -Math.PI * 0.44, Math.PI * 0.88, Math.PI * 0.34, Math.PI * 0.25),
+    new THREE.SphereGeometry(0.128, 16, 10, -Math.PI * 0.44, Math.PI * 0.88, Math.PI * 0.34, Math.PI * 0.25),
     visorMat
   );
   visor.rotation.y = Math.PI;
   visor.position.set(0, 0.01, -0.015);
   headGroup.add(visor);
 
-  // Articulated Jacket Arms + Armored Motorcycle Gloves gripping the naked handlebars
+  // Relaxed Taiwanese Scooter Arms: elbows drop naturally downward & slightly outward,
+  // forearms reach smoothly forward directly onto the handlebar grips (world y=1.045, z=-0.425)!
+  // In torsoGroup local space (world origin 0, 0.92, 0.08): grip is at (±0.32, 0.125, -0.505)
   for (const side of [-1, 1]) {
-    const shoulder = new THREE.Vector3(side * 0.21, 0.41, -0.1);
-    const elbow = new THREE.Vector3(side * 0.295, 0.25, -0.29);
-    const wrist = new THREE.Vector3(side * 0.32, 0.185, -0.56);
+    const shoulder = new THREE.Vector3(side * 0.225, 0.48, -0.1);
+    const elbow = new THREE.Vector3(side * 0.285, 0.22, -0.22);
+    const wrist = new THREE.Vector3(side * 0.32, 0.128, -0.495);
 
     torsoGroup.add(createTube(shoulder, elbow, 0.056, 0.048, sleeveMat, 10));
-    // Elbow joint pad
-    const elbowPad = new THREE.Mesh(new THREE.SphereGeometry(0.049, 8, 8), sleeveMat);
+    const elbowPad = new THREE.Mesh(new THREE.SphereGeometry(0.048, 8, 8), sleeveMat);
     elbowPad.position.copy(elbow);
     torsoGroup.add(elbowPad);
 
-    torsoGroup.add(createTube(elbow, wrist, 0.048, 0.038, sleeveMat, 10));
+    torsoGroup.add(createTube(elbow, wrist, 0.046, 0.036, sleeveMat, 10));
 
-    // Armored motorcycle glove with raised carbon knuckle guard
-    const glove = new THREE.Mesh(new THREE.SphereGeometry(0.04, 8, 8), gloveMat);
-    glove.scale.set(0.95, 0.85, 1.25);
-    glove.position.set(side * 0.325, 0.185, -0.59);
+    const glove = new THREE.Mesh(new THREE.SphereGeometry(0.038, 8, 8), gloveMat);
+    glove.scale.set(0.95, 0.82, 1.2);
+    glove.position.set(side * 0.32, 0.126, -0.515);
     torsoGroup.add(glove);
 
-    const knuckle = new THREE.Mesh(new THREE.BoxGeometry(0.048, 0.018, 0.022), darkMetalMat);
-    knuckle.position.set(side * 0.325, 0.21, -0.59);
+    const knuckle = new THREE.Mesh(new THREE.BoxGeometry(0.045, 0.016, 0.02), darkMetalMat);
+    knuckle.position.set(side * 0.32, 0.15, -0.515);
     torsoGroup.add(knuckle);
   }
 
-  // Blue Denim Legs + Black/White High-Top Canvas Sneakers on Floorboard (Photo 3!)
+  // Classic Taiwanese Scooter Leg Posture:
+  // Blue denim thighs angle outward & forward around the mid-body, knees clearly visible
+  // flanking the leg-shield, shins drop straight down to sneakers planted on the floorboard!
   for (const side of [-1, 1]) {
-    const hip = new THREE.Vector3(side * 0.145, 0.01, -0.02);
-    const knee = new THREE.Vector3(side * 0.21, -0.13, -0.34);
-    const ankle = new THREE.Vector3(side * 0.175, -0.47, -0.31);
+    const hip = new THREE.Vector3(side * 0.165, 0.01, -0.01);
+    const knee = new THREE.Vector3(side * 0.245, -0.12, -0.34);
+    const ankle = new THREE.Vector3(side * 0.225, -0.46, -0.31);
 
-    riderRoot.add(createTube(hip, knee, 0.078, 0.062, denimMat, 10));
-    const kneeCap = new THREE.Mesh(new THREE.SphereGeometry(0.062, 10, 8), denimMat);
+    riderRoot.add(createTube(hip, knee, 0.082, 0.066, denimMat, 12));
+    const kneeCap = new THREE.Mesh(new THREE.SphereGeometry(0.066, 10, 8), denimMat);
     kneeCap.position.copy(knee);
     riderRoot.add(kneeCap);
-    riderRoot.add(createTube(knee, ankle, 0.06, 0.044, denimMat, 10));
+    riderRoot.add(createTube(knee, ankle, 0.062, 0.046, denimMat, 12));
 
-    // High-top canvas sneaker (black upper + crisp white sole & toe-cap, Photo 3!)
+    // High-top sneaker resting solidly on the scooter floorboard (slightly visible from behind!)
     const sneakerGroup = new THREE.Group();
-    sneakerGroup.position.set(side * 0.175, -0.51, -0.37);
+    sneakerGroup.position.set(side * 0.225, -0.495, -0.36);
+    sneakerGroup.rotation.y = -side * 0.14;
 
-    const upper = new THREE.Mesh(new THREE.BoxGeometry(0.092, 0.072, 0.21), sneakerUpperMat);
+    const upper = new THREE.Mesh(new THREE.BoxGeometry(0.095, 0.072, 0.22), sneakerUpperMat);
     upper.position.y = 0.016;
     upper.castShadow = true;
     sneakerGroup.add(upper);
 
-    const whiteSole = new THREE.Mesh(new THREE.BoxGeometry(0.098, 0.024, 0.22), sneakerWhiteMat);
+    const whiteSole = new THREE.Mesh(new THREE.BoxGeometry(0.102, 0.025, 0.23), sneakerWhiteMat);
     whiteSole.position.y = -0.022;
     sneakerGroup.add(whiteSole);
 
-    const whiteToe = new THREE.Mesh(new THREE.SphereGeometry(0.046, 8, 6), sneakerWhiteMat);
+    const whiteToe = new THREE.Mesh(new THREE.SphereGeometry(0.047, 8, 6), sneakerWhiteMat);
     whiteToe.scale.set(1.0, 0.62, 0.85);
-    whiteToe.position.set(0, -0.002, -0.095);
+    whiteToe.position.set(0, -0.002, -0.1);
     sneakerGroup.add(whiteToe);
 
     riderRoot.add(sneakerGroup);
@@ -1095,12 +1106,12 @@ export function createSportScooterRig(): ScooterRig {
         bodyMat.color.setHex(SCOOTER_COLORS.WHITE);
         bodyMat.roughness = 0.22;
         bodyMat.metalness = 0.14;
-        accentMat.color.setHex(0x2885a8); // Crisp coastal blue-teal trim on white body
+        accentMat.color.setHex(0x2885a8);
       } else {
         bodyMat.color.setHex(SCOOTER_COLORS.DARK_GREY);
         bodyMat.roughness = 0.34;
         bodyMat.metalness = 0.42;
-        accentMat.color.setHex(0xd46b28); // Signature Force 2.0 bronze-orange trim on dark grey body
+        accentMat.color.setHex(0xd46b28);
       }
     },
     updateAnimation(dt: number, speed: number, steerAngle: number, leanAngle: number) {
@@ -1108,9 +1119,11 @@ export function createSportScooterRig(): ScooterRig {
       leanGroup.rotation.z = smoothedLean;
 
       const speedNorm = THREE.MathUtils.clamp(Math.abs(speed) / 31.0, 0, 1);
-      torsoGroup.rotation.x = -speedNorm * 0.15;
-      headGroup.rotation.y = steerAngle * 0.45;
-      headGroup.rotation.z = -smoothedLean * 0.22;
+      // Natural scooter weight-shift: subtle forward tuck at speed + upper body counter-balances / leans into corner
+      torsoGroup.rotation.x = -speedNorm * 0.14;
+      torsoGroup.rotation.z = smoothedLean * 0.22;
+      headGroup.rotation.y = steerAngle * 0.48;
+      headGroup.rotation.z = -smoothedLean * 0.32;
 
       frontSteer.rotation.y = steerAngle * 0.72;
 

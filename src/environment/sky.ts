@@ -1,5 +1,10 @@
 import * as THREE from 'three';
-import { ATMOSPHERE_PRESETS, CoastalLightMode, RouteId } from '../track/routeConfig';
+import {
+  ATMOSPHERE_PRESETS,
+  CoastalLightMode,
+  getAtmospherePresetKey,
+  RouteId,
+} from '../track/routeConfig';
 
 export interface ProceduralSkyHandle {
   mesh: THREE.Mesh;
@@ -174,12 +179,7 @@ export function createProceduralSky(): ProceduralSkyHandle {
   mesh.renderOrder = -1000;
 
   function setAtmosphere(routeId: RouteId, lightMode: CoastalLightMode): void {
-    const presetKey =
-      routeId === 'tai9'
-        ? 'tai9'
-        : lightMode === 'sunset'
-          ? 'coastal_sunset'
-          : 'coastal_sunny';
+    const presetKey = getAtmospherePresetKey(routeId, lightMode);
     const preset = ATMOSPHERE_PRESETS[presetKey];
     uniforms.uSunDir.value
       .set(preset.sunOffset[0], preset.sunOffset[1], preset.sunOffset[2])
@@ -196,6 +196,32 @@ export function createProceduralSky(): ProceduralSkyHandle {
       uniforms.uCloudShadowColor.value.setHex(0x9fb5c4);
       uniforms.uCloudCoverage.value = 0.56;
       uniforms.uSunStrength.value = 0.45;
+    } else if (routeId === 'oldstreet') {
+      if (lightMode === 'sunset') {
+        // Nostalgic Taiwanese Dusk / Blue-Amber Hour (黃昏點燈)
+        uniforms.uZenithColor.value.setHex(0x162242);
+        uniforms.uMidSkyColor.value.setHex(0x47507a);
+        uniforms.uHorizonColor.value.setHex(0xe89464);
+        uniforms.uGroundColor.value.setHex(0x3a2e38);
+        uniforms.uSunColor.value.setHex(0xffe1b0);
+        uniforms.uSunGlowColor.value.setHex(0xff8947);
+        uniforms.uCloudColor.value.setHex(0xffc396);
+        uniforms.uCloudShadowColor.value.setHex(0x524b6b);
+        uniforms.uCloudCoverage.value = 0.54;
+        uniforms.uSunStrength.value = 1.05;
+      } else {
+        // Bright Taiwan Afternoon Sky with soft clouds (午後晴天 — Photos 1-3)
+        uniforms.uZenithColor.value.setHex(0x2773bf);
+        uniforms.uMidSkyColor.value.setHex(0x69b0e8);
+        uniforms.uHorizonColor.value.setHex(0xe2eef5);
+        uniforms.uGroundColor.value.setHex(0x9eb2bf);
+        uniforms.uSunColor.value.setHex(0xfffbe8);
+        uniforms.uSunGlowColor.value.setHex(0xffeec2);
+        uniforms.uCloudColor.value.setHex(0xffffff);
+        uniforms.uCloudShadowColor.value.setHex(0xc2d5e3);
+        uniforms.uCloudCoverage.value = 0.56;
+        uniforms.uSunStrength.value = 0.88;
+      }
     } else if (lightMode === 'sunset') {
       // Rich Photo 1 Golden Hour: deep azure-steel zenith transitioning to luminous warm gold near sun!
       uniforms.uZenithColor.value.setHex(0x254b7a);

@@ -6,6 +6,7 @@ export const ROAD_HALF_WIDTH = ROAD_WIDTH * 0.5;
 export const TRACK_SAMPLES = 2200;
 
 export type CoastalSectorType = 'boardwalk' | 'surf_cliff' | 'cove_overlook' | 'sunlit_cliff';
+export type OldStreetSectorType = 'main_street' | 'temple_plaza' | 'country_lane';
 
 export interface TrackSample {
   index: number;
@@ -21,6 +22,8 @@ export interface TrackSample {
   seaSide: number;
   /** For coastal route: semantic scenic sector for railings, terrain & props */
   coastalSector: CoastalSectorType;
+  /** For oldstreet route: semantic town sector for road pavers, shop-houses & props */
+  oldStreetSector: OldStreetSectorType;
 }
 
 export interface ClosestTrackResult {
@@ -43,6 +46,7 @@ export interface TrackClearanceXZ {
   signedLateral: number;
   nearestT: number;
   coastalSector: CoastalSectorType;
+  oldStreetSector?: OldStreetSectorType;
 }
 
 export interface TrackData {
@@ -179,9 +183,59 @@ function getCoastalSectorForT(t: number): CoastalSectorType {
   return 'sunlit_cliff';
 }
 
+/**
+ * Nostalgic Taiwan Old Street Loop (懷舊老街・客庄古巷) (~2.5 km).
+ * Flat, authentic town elevation with gentle Hakka valley foothills surrounding the loop:
+ * - Sector 1 (t: 0.00 - 0.32 & 0.88 - 1.00): 懷舊老街主街 (Dense 2-3F Taiwanese shop-houses, stone pavers, vertical signs)
+ * - Sector 2 (t: 0.32 - 0.56): 古巷廟口廣場 (Historic town corners, red lanterns, banyan plaza)
+ * - Sector 3 (t: 0.56 - 0.88): 客庄田園外環 (Scenic rice paddies, distant foothills, brick farmhouses)
+ */
+function buildOldStreetControlPoints(): THREE.Vector3[] {
+  const raw: [number, number, number][] = [
+    // Sector 1: Main Old Street Corridor (heading -Z, iconic straight & gentle bend)
+    [0, 10.0, 0],
+    [0, 10.0, -110],
+    [8, 10.2, -230],
+    [24, 10.5, -350],
+    [16, 10.8, -470],
+    [-8, 11.0, -580],
+
+    // Sector 2: Historic Town Lanes & Temple Plaza
+    [35, 11.4, -670],
+    [145, 11.8, -700],
+    [255, 12.2, -660],
+    [330, 12.5, -575],
+    [395, 12.8, -485],
+    [485, 13.0, -420],
+    [545, 12.6, -320],
+
+    // Sector 3: Hakka Outskirts & Scenic Fields returning to Old Street entrance
+    [530, 11.8, -200],
+    [465, 10.8, -95],
+    [395, 9.8, 15],
+    [345, 9.4, 125],
+    [245, 9.2, 200],
+    [125, 9.4, 215],
+    [20, 9.6, 175],
+    [-18, 9.8, 95],
+  ];
+
+  return raw.map(([x, y, z]) => new THREE.Vector3(x, y, z));
+}
+
+function getOldStreetSectorForT(t: number): OldStreetSectorType {
+  if (t < 0.32 || t > 0.88) return 'main_street';
+  if (t < 0.56) return 'temple_plaza';
+  return 'country_lane';
+}
+
 export function createTrackData(routeId: RouteId = 'tai9'): TrackData {
   const controlPoints =
-    routeId === 'coastal' ? buildCoastalControlPoints() : buildRoute9ControlPoints();
+    routeId === 'coastal'
+      ? buildCoastalControlPoints()
+      : routeId === 'oldstreet'
+        ? buildOldStreetControlPoints()
+        : buildRoute9ControlPoints();
   const curve = new THREE.CatmullRomCurve3(controlPoints, true, 'catmullrom', 0.45);
   const totalLength = curve.getLength();
 
@@ -232,7 +286,7 @@ export function createTrackData(routeId: RouteId = 'tai9'): TrackData {
     const flatNormal = new THREE.Vector3().crossVectors(flatRight, tangent).normalize();
 
     const curv = smoothCurvature[i];
-    const maxBank = routeId === 'coastal' ? 0.08 : 0.14;
+    const maxBank = routeId === 'oldstreet' ? 0.0 : routeId === 'coastal' ? 0.08 : 0.14;
     const bankAngle = THREE.MathUtils.clamp(curv * 4.2, -maxBank, maxBank);
 
     const right = flatRight.clone().applyAxisAngle(tangent, bankAngle).normalize();
@@ -250,6 +304,7 @@ export function createTrackData(routeId: RouteId = 'tai9'): TrackData {
       bankAngle,
       seaSide: routeId === 'coastal' ? 1 : 0,
       coastalSector: getCoastalSectorForT(t),
+      oldStreetSector: getOldStreetSectorForT(t),
     });
   }
 
@@ -282,6 +337,7 @@ export function createTrackData(routeId: RouteId = 'tai9'): TrackData {
     signedLateral: number;
     t: number;
     sector: CoastalSectorType;
+    oldStreetSector: OldStreetSectorType;
   } {
     const sA = samples[idx];
     const sB = samples[(idx + 1) % TRACK_SAMPLES];
@@ -310,6 +366,7 @@ export function createTrackData(routeId: RouteId = 'tai9'): TrackData {
       signedLateral,
       t: (idx + frac) / TRACK_SAMPLES,
       sector: sA.coastalSector,
+      oldStreetSector: sA.oldStreetSector,
     };
   }
 
@@ -323,6 +380,7 @@ export function createTrackData(routeId: RouteId = 'tai9'): TrackData {
     let bestLat = 0;
     let bestT = 0;
     let bestSector: CoastalSectorType = 'surf_cliff';
+    let bestOldStreetSector: OldStreetSectorType = 'main_street';
 
     // Expand search ring until we hit at least one track bucket (fast O(1) near track)
     for (let ring = 0; ring <= 10; ring++) {
@@ -342,6 +400,7 @@ export function createTrackData(routeId: RouteId = 'tai9'): TrackData {
               bestLat = res.signedLateral;
               bestT = res.t;
               bestSector = res.sector;
+              bestOldStreetSector = res.oldStreetSector;
             }
           }
         }
@@ -362,6 +421,7 @@ export function createTrackData(routeId: RouteId = 'tai9'): TrackData {
                 bestLat = res.signedLateral;
                 bestT = res.t;
                 bestSector = res.sector;
+                bestOldStreetSector = res.oldStreetSector;
               }
             }
           }
@@ -380,6 +440,7 @@ export function createTrackData(routeId: RouteId = 'tai9'): TrackData {
           bestLat = res.signedLateral;
           bestT = res.t;
           bestSector = res.sector;
+          bestOldStreetSector = res.oldStreetSector;
         }
       }
     }
@@ -390,6 +451,7 @@ export function createTrackData(routeId: RouteId = 'tai9'): TrackData {
     out.signedLateral = bestLat;
     out.nearestT = bestT;
     out.coastalSector = bestSector;
+    out.oldStreetSector = bestOldStreetSector;
   }
 
   // Scratch vectors for findClosest (avoiding per-frame allocation)

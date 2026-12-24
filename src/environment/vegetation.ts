@@ -121,6 +121,9 @@ export function buildVegetation(track: TrackData, terrain: TerrainData): THREE.G
   if (track.routeId === 'coastal') {
     return buildCoastalVegetation(track, terrain);
   }
+  if (track.routeId === 'oldstreet') {
+    return buildOldStreetVegetation(track, terrain);
+  }
   return buildMountainVegetation(track, terrain);
 }
 
@@ -660,6 +663,176 @@ export function buildMountainVegetation(track: TrackData, terrain: TerrainData):
     bambooMesh.instanceMatrix.needsUpdate = true;
     bambooLeaves.instanceMatrix.needsUpdate = true;
     group.add(bambooMesh, bambooLeaves);
+  }
+
+  return group;
+}
+
+/**
+ * Nostalgic Old Street Vegetation:
+ * - Keeps the dense shop-house corridor (main_street) completely clear of encroaching trees
+ * - Places lush banyan/broadleaf trees around temple_plaza & along country_lane farmland
+ * - Populates surrounding Hakka valley foothills behind the rooftops
+ */
+export function buildOldStreetVegetation(track: TrackData, terrain: TerrainData): THREE.Group {
+  const group = new THREE.Group();
+  group.name = 'OldStreetVegetation';
+
+  const rand = mulberry32(99527);
+  const { samples } = track;
+  const n = samples.length;
+
+  const clearance: TrackClearanceXZ = {
+    dist: 0,
+    nearestY: 10,
+    nearestCurv: 0,
+    signedLateral: 0,
+    nearestT: 0,
+    coastalSector: 'boardwalk',
+    oldStreetSector: 'main_street',
+  };
+
+  const palette = [
+    new THREE.Color(0x36692c),
+    new THREE.Color(0x477b34),
+    new THREE.Color(0x5b8f3c),
+    new THREE.Color(0x2e5925),
+    new THREE.Color(0x6b9a43),
+  ];
+
+  const trees: InstanceItem[] = [];
+  const shrubs: InstanceItem[] = [];
+
+  // 1. Scenic country_lane roadside trees & shrubs (plus occasional banyan near temple_plaza)
+  for (let i = 0; i < n; i += 6) {
+    const s = samples[i];
+    if (s.oldStreetSector === 'main_street') continue;
+
+    for (const side of [-1, 1]) {
+      if (s.oldStreetSector === 'temple_plaza' && rand() > 0.24) continue;
+      if (s.oldStreetSector === 'country_lane' && rand() > 0.52) continue;
+
+      const offset =
+        s.oldStreetSector === 'temple_plaza'
+          ? ROAD_HALF_WIDTH + 16 + rand() * 8
+          : ROAD_HALF_WIDTH + 4.8 + rand() * 14;
+      const px = s.position.x + s.right.x * side * offset;
+      const pz = s.position.z + s.right.z * side * offset;
+
+      track.distanceToCenterlineXZ(px, pz, clearance);
+      const minClear = clearance.oldStreetSector === 'country_lane' ? ROAD_HALF_WIDTH + 4.2 : ROAD_HALF_WIDTH + 15.5;
+      if (clearance.dist < minClear) continue;
+
+      const py = terrain.getHeightAt(px, pz);
+      const scale = 0.85 + rand() * 0.75;
+      trees.push({
+        pos: new THREE.Vector3(px, py - 0.2, pz),
+        scaleX: scale * (0.95 + rand() * 0.25),
+        scaleY: scale * (0.9 + rand() * 0.3),
+        scaleZ: scale * (0.95 + rand() * 0.25),
+        rotY: rand() * Math.PI * 2,
+        rotX: 0,
+        rotZ: 0,
+        color: palette[Math.floor(rand() * palette.length)],
+      });
+
+      if (s.oldStreetSector === 'country_lane' && rand() < 0.6) {
+        const sOffset = ROAD_HALF_WIDTH + 2.4 + rand() * 2.2;
+        const sx = s.position.x + s.right.x * side * sOffset;
+        const sz = s.position.z + s.right.z * side * sOffset;
+        const sy = terrain.getHeightAt(sx, sz);
+        const sScale = 0.7 + rand() * 0.65;
+        shrubs.push({
+          pos: new THREE.Vector3(sx, sy - 0.1, sz),
+          scaleX: sScale * 1.2,
+          scaleY: sScale * 0.8,
+          scaleZ: sScale * 1.2,
+          rotY: rand() * Math.PI * 2,
+          rotX: 0,
+          rotZ: 0,
+          color: palette[Math.floor(rand() * palette.length)],
+        });
+      }
+    }
+  }
+
+  // 2. Distant Hakka hillside & valley trees framing the horizon behind rooftops
+  const spanX = terrain.maxX - terrain.minX;
+  const spanZ = terrain.maxZ - terrain.minZ;
+  for (let k = 0; k < 1400; k++) {
+    const px = terrain.minX + 20 + rand() * (spanX - 40);
+    const pz = terrain.minZ + 20 + rand() * (spanZ - 40);
+    track.distanceToCenterlineXZ(px, pz, clearance);
+
+    // Keep town lots & open rice paddies tidy; cluster trees on hillsides & beyond
+    if (clearance.dist < ROAD_HALF_WIDTH + 28) continue;
+    const py = terrain.getHeightAt(px, pz);
+    if (py < 13 && rand() < 0.78) continue;
+
+    const scale = 1.05 + rand() * 1.05;
+    trees.push({
+      pos: new THREE.Vector3(px, py - 0.35, pz),
+      scaleX: scale,
+      scaleY: scale * (0.92 + rand() * 0.28),
+      scaleZ: scale,
+      rotY: rand() * Math.PI * 2,
+      rotX: 0,
+      rotZ: 0,
+      color: palette[Math.floor(rand() * palette.length)],
+    });
+  }
+
+  const trunkMat = new THREE.MeshStandardMaterial({
+    color: 0x5c4635,
+    roughness: 0.94,
+    flatShading: true,
+  });
+  const canopyMat = new THREE.MeshStandardMaterial({
+    color: 0xffffff,
+    roughness: 0.88,
+    metalness: 0.02,
+    flatShading: true,
+  });
+  const dummy = new THREE.Object3D();
+
+  if (trees.length > 0) {
+    const trunkGeo = createBroadleafTrunkGeometry(4.6, 0);
+    const crownGeo = createBroadleafCrownGeometry(0, 0);
+    const trunks = new THREE.InstancedMesh(trunkGeo, trunkMat, trees.length);
+    const crowns = new THREE.InstancedMesh(crownGeo, canopyMat, trees.length);
+    crowns.receiveShadow = true;
+
+    for (let i = 0; i < trees.length; i++) {
+      const t = trees[i];
+      dummy.position.copy(t.pos);
+      dummy.rotation.set(t.rotX, t.rotY, t.rotZ);
+      dummy.scale.set(t.scaleX, t.scaleY, t.scaleZ);
+      dummy.updateMatrix();
+      trunks.setMatrixAt(i, dummy.matrix);
+      crowns.setMatrixAt(i, dummy.matrix);
+      crowns.setColorAt(i, t.color);
+    }
+    trunks.instanceMatrix.needsUpdate = true;
+    crowns.instanceMatrix.needsUpdate = true;
+    if (crowns.instanceColor) crowns.instanceColor.needsUpdate = true;
+    group.add(trunks, crowns);
+  }
+
+  if (shrubs.length > 0) {
+    const shrubGeo = createShrubClusterGeometry();
+    const shrubMesh = new THREE.InstancedMesh(shrubGeo, canopyMat, shrubs.length);
+    for (let i = 0; i < shrubs.length; i++) {
+      const sh = shrubs[i];
+      dummy.position.copy(sh.pos);
+      dummy.rotation.set(sh.rotX, sh.rotY, sh.rotZ);
+      dummy.scale.set(sh.scaleX, sh.scaleY, sh.scaleZ);
+      dummy.updateMatrix();
+      shrubMesh.setMatrixAt(i, dummy.matrix);
+      shrubMesh.setColorAt(i, sh.color);
+    }
+    shrubMesh.instanceMatrix.needsUpdate = true;
+    if (shrubMesh.instanceColor) shrubMesh.instanceColor.needsUpdate = true;
+    group.add(shrubMesh);
   }
 
   return group;

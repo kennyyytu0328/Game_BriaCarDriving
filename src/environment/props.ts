@@ -221,6 +221,11 @@ export function buildRoadsideProps(track: TrackData): THREE.Group {
   if (track.routeId === 'coastal') {
     return buildCoastalProps(track);
   }
+  if (track.routeId === 'oldstreet') {
+    const empty = new THREE.Group();
+    empty.name = 'OldStreetRoadProps';
+    return empty;
+  }
   return buildRoute9Props(track);
 }
 

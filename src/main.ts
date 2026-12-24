@@ -3,6 +3,7 @@ import { AudioEngine } from './core/audio';
 import { CameraRig } from './core/cameraRig';
 import { InputManager } from './core/input';
 import { buildCoastalOcean, CoastalOceanHandle } from './environment/ocean';
+import { buildOldStreetEnvironment, OldStreetHandle } from './environment/oldStreet';
 import { buildRoadsideProps } from './environment/props';
 import { createProceduralSky } from './environment/sky';
 import { buildVegetation } from './environment/vegetation';
@@ -10,7 +11,10 @@ import {
   ATMOSPHERE_PRESETS,
   COASTAL_LIGHT_LABELS,
   CoastalLightMode,
+  getAtmospherePresetKey,
+  OLDSTREET_LIGHT_LABELS,
   ROUTE_CONFIGS,
+  ROUTE_ORDER,
   RouteId,
 } from './track/routeConfig';
 import { buildTerrain } from './track/terrain';
@@ -89,20 +93,16 @@ function initGame(): void {
 
   const sunOffset = new THREE.Vector3(48, 72, 36);
 
-  // 3. Dynamic World Container (Route Track, Terrain, Ocean, Props, Vegetation)
+  // 3. Dynamic World Container (Route Track, Terrain, Ocean, Old Street, Props, Vegetation)
   let currentRouteId: RouteId = 'tai9';
-  let coastalLightMode: CoastalLightMode = 'sunny';
+  let routeLightMode: CoastalLightMode = 'sunny';
   let track: TrackData = createTrackData(currentRouteId);
   let worldGroup: THREE.Group | null = null;
   let coastalOcean: CoastalOceanHandle | null = null;
+  let oldStreetEnv: OldStreetHandle | null = null;
 
   function applyAtmosphere(routeId: RouteId, lightMode: CoastalLightMode): void {
-    const presetKey =
-      routeId === 'tai9'
-        ? 'tai9'
-        : lightMode === 'sunset'
-          ? 'coastal_sunset'
-          : 'coastal_sunny';
+    const presetKey = getAtmospherePresetKey(routeId, lightMode);
     const preset = ATMOSPHERE_PRESETS[presetKey];
 
     proceduralSky.setAtmosphere(routeId, lightMode);
@@ -123,6 +123,9 @@ function initGame(): void {
     if (coastalOcean && routeId === 'coastal') {
       coastalOcean.setLightMode(lightMode);
     }
+    if (oldStreetEnv && routeId === 'oldstreet') {
+      oldStreetEnv.setLightMode(lightMode);
+    }
   }
 
   function rebuildWorld(nextTrack: TrackData): void {
@@ -132,6 +135,7 @@ function initGame(): void {
       worldGroup = null;
     }
     coastalOcean = null;
+    oldStreetEnv = null;
 
     const group = new THREE.Group();
     group.name = `World_${nextTrack.routeId}`;
@@ -142,8 +146,11 @@ function initGame(): void {
     group.add(buildVegetation(nextTrack, terrain));
 
     if (nextTrack.routeId === 'coastal') {
-      coastalOcean = buildCoastalOcean(nextTrack, terrain, coastalLightMode);
+      coastalOcean = buildCoastalOcean(nextTrack, terrain, routeLightMode);
       group.add(coastalOcean.group);
+    } else if (nextTrack.routeId === 'oldstreet') {
+      oldStreetEnv = buildOldStreetEnvironment(nextTrack, routeLightMode);
+      group.add(oldStreetEnv.group);
     }
 
     worldGroup = group;
@@ -151,7 +158,7 @@ function initGame(): void {
   }
 
   rebuildWorld(track);
-  applyAtmosphere(currentRouteId, coastalLightMode);
+  applyAtmosphere(currentRouteId, routeLightMode);
 
   // 4. Vehicle Physics, Visuals & Chase Camera
   const carPhysics = new CarPhysics(track);
@@ -194,8 +201,13 @@ function initGame(): void {
       routeBtn.innerHTML = `路線: ${ROUTE_CONFIGS[currentRouteId].shortLabel}<span class="kb-only"> (T)</span>`;
     }
     if (lightBtn) {
-      lightBtn.style.display = currentRouteId === 'coastal' ? '' : 'none';
-      lightBtn.innerHTML = `陽光: ${COASTAL_LIGHT_LABELS[coastalLightMode]}<span class="kb-only"> (L)</span>`;
+      const supportsLight = currentRouteId === 'coastal' || currentRouteId === 'oldstreet';
+      lightBtn.style.display = supportsLight ? '' : 'none';
+      if (currentRouteId === 'oldstreet') {
+        lightBtn.innerHTML = `時段: ${OLDSTREET_LIGHT_LABELS[routeLightMode]}<span class="kb-only"> (L)</span>`;
+      } else {
+        lightBtn.innerHTML = `陽光: ${COASTAL_LIGHT_LABELS[routeLightMode]}<span class="kb-only"> (L)</span>`;
+      }
     }
   };
 
@@ -223,10 +235,11 @@ function initGame(): void {
   };
 
   const switchRoute = () => {
-    currentRouteId = currentRouteId === 'tai9' ? 'coastal' : 'tai9';
+    const idx = ROUTE_ORDER.indexOf(currentRouteId);
+    currentRouteId = ROUTE_ORDER[(idx + 1) % ROUTE_ORDER.length];
     track = createTrackData(currentRouteId);
     rebuildWorld(track);
-    applyAtmosphere(currentRouteId, coastalLightMode);
+    applyAtmosphere(currentRouteId, routeLightMode);
 
     const cfg = ROUTE_CONFIGS[currentRouteId];
     carVisual.clearEffects();
@@ -244,12 +257,16 @@ function initGame(): void {
     hud.showToast(`切換路線：${cfg.routeName}`, 2.2);
   };
 
-  const toggleCoastalLight = () => {
-    if (currentRouteId !== 'coastal') return;
-    coastalLightMode = coastalLightMode === 'sunny' ? 'sunset' : 'sunny';
-    applyAtmosphere(currentRouteId, coastalLightMode);
+  const toggleRouteLight = () => {
+    if (currentRouteId !== 'coastal' && currentRouteId !== 'oldstreet') return;
+    routeLightMode = routeLightMode === 'sunny' ? 'sunset' : 'sunny';
+    applyAtmosphere(currentRouteId, routeLightMode);
     syncRouteButtons();
-    hud.showToast(`陽光氛圍：${COASTAL_LIGHT_LABELS[coastalLightMode]}`, 1.6);
+    if (currentRouteId === 'oldstreet') {
+      hud.showToast(`老街時段：${OLDSTREET_LIGHT_LABELS[routeLightMode]}`, 1.6);
+    } else {
+      hud.showToast(`陽光氛圍：${COASTAL_LIGHT_LABELS[routeLightMode]}`, 1.6);
+    }
   };
 
   const switchVehicle = () => {
@@ -267,7 +284,7 @@ function initGame(): void {
   };
 
   routeBtn?.addEventListener('click', switchRoute);
-  lightBtn?.addEventListener('click', toggleCoastalLight);
+  lightBtn?.addEventListener('click', toggleRouteLight);
   vehicleBtn?.addEventListener('click', switchVehicle);
   poseBtn?.addEventListener('click', cycleBikePose);
 
@@ -330,7 +347,7 @@ function initGame(): void {
     }
 
     if (input.toggleLightPressed) {
-      toggleCoastalLight();
+      toggleRouteLight();
     }
 
     if (input.toggleColorPressed) {

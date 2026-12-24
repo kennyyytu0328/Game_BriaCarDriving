@@ -207,9 +207,15 @@ export class AudioEngine {
     if (!this.isCoastalRoute && this.ctx && this.oceanGain) {
       this.oceanGain.gain.setTargetAtTime(0, this.ctx.currentTime, 0.25);
     }
-    // Automatically pair sunny Coastal Breeze BGM when switching to coastal route (unless muted/off)
+    // Automatically pair thematic BGM per route (unless muted/off)
     if (this.bgm.getTrackId() !== 'off') {
-      this.bgm.setTrack(this.isCoastalRoute ? 'coastal' : 'eurobeat');
+      if (routeId === 'coastal') {
+        this.bgm.setTrack('coastal');
+      } else if (routeId === 'oldstreet') {
+        this.bgm.setTrack('synthwave');
+      } else {
+        this.bgm.setTrack('eurobeat');
+      }
     }
   }
 

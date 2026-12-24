@@ -1,7 +1,13 @@
 import { VehicleType } from '../vehicle/carPhysics';
 
-export type RouteId = 'tai9' | 'coastal';
+export type RouteId = 'tai9' | 'coastal' | 'oldstreet';
 export type CoastalLightMode = 'sunny' | 'sunset';
+export type AtmospherePresetKey =
+  | 'tai9'
+  | 'coastal_sunny'
+  | 'coastal_sunset'
+  | 'oldstreet_sunny'
+  | 'oldstreet_sunset';
 
 export interface AtmospherePreset {
   skyStops: [number, string][];
@@ -59,14 +65,44 @@ export const ROUTE_CONFIGS: Record<RouteId, RouteConfig> = {
     defaultVehicle: 'bike',
     bannerTitle: '台2線  SUNSHINE COAST',
   },
+  oldstreet: {
+    id: 'oldstreet',
+    shortLabel: '懷舊老街',
+    badgeText: '老街',
+    badgeColor: '#b84a39',
+    routeName: '懷舊老街・客庄古巷',
+    routeSub: 'Nostalgic Taiwan Old Street Loop',
+    minimapCaption: 'OLD STREET LOOP',
+    bestLapStorageKey: 'oldstreet_best_lap_ms',
+    defaultVehicle: 'scooter',
+    bannerTitle: '懷舊老街  OLD STREET',
+  },
 };
+
+export const ROUTE_ORDER: RouteId[] = ['tai9', 'coastal', 'oldstreet'];
 
 export const COASTAL_LIGHT_LABELS: Record<CoastalLightMode, string> = {
   sunny: '晴空藍天',
   sunset: '金色夕陽',
 };
 
-export const ATMOSPHERE_PRESETS: Record<'tai9' | 'coastal_sunny' | 'coastal_sunset', AtmospherePreset> = {
+export const OLDSTREET_LIGHT_LABELS: Record<CoastalLightMode, string> = {
+  sunny: '午後晴天',
+  sunset: '黃昏點燈',
+};
+
+export function getAtmospherePresetKey(
+  routeId: RouteId,
+  lightMode: CoastalLightMode
+): AtmospherePresetKey {
+  if (routeId === 'tai9') return 'tai9';
+  if (routeId === 'coastal') {
+    return lightMode === 'sunset' ? 'coastal_sunset' : 'coastal_sunny';
+  }
+  return lightMode === 'sunset' ? 'oldstreet_sunset' : 'oldstreet_sunny';
+}
+
+export const ATMOSPHERE_PRESETS: Record<AtmospherePresetKey, AtmospherePreset> = {
   tai9: {
     skyStops: [
       [0.0, '#2c76b8'],
@@ -138,5 +174,52 @@ export const ATMOSPHERE_PRESETS: Record<'tai9' | 'coastal_sunny' | 'coastal_suns
     showSunDisc: true,
     sunDiscColor: 0xfff0c2,
     sunGlowColor: 0xff9f45,
+  },
+  oldstreet_sunny: {
+    skyStops: [
+      [0.0, '#2a77c4'],
+      [0.28, '#66aee8'],
+      [0.52, '#cde6f7'],
+      [0.64, '#e2ebf0'],
+      [1.0, '#aebcc4'],
+    ],
+    fogColor: 0xd6e6f0,
+    fogDensity: 0.00145,
+    ambientColor: 0xe6e4dc,
+    ambientIntensity: 0.56,
+    hemiSkyColor: 0xe8f4ff,
+    hemiGroundColor: 0x6f5a4a,
+    hemiIntensity: 1.0,
+    sunColor: 0xfff5e0,
+    sunIntensity: 1.95,
+    sunOffset: [75, 88, 52],
+    exposure: 1.12,
+    showSunDisc: true,
+    sunDiscColor: 0xfffbe8,
+    sunGlowColor: 0xffecc2,
+  },
+  oldstreet_sunset: {
+    skyStops: [
+      [0.0, '#182442'],
+      [0.26, '#39466b'],
+      [0.48, '#a6625c'],
+      [0.58, '#e89861'],
+      [0.72, '#855852'],
+      [1.0, '#2d2833'],
+    ],
+    fogColor: 0x4b4254,
+    fogDensity: 0.0023,
+    ambientColor: 0x8f7a8a,
+    ambientIntensity: 0.44,
+    hemiSkyColor: 0xb08078,
+    hemiGroundColor: 0x3b2c24,
+    hemiIntensity: 0.68,
+    sunColor: 0xff9f5a,
+    sunIntensity: 1.05,
+    sunOffset: [120, 22, -68],
+    exposure: 1.08,
+    showSunDisc: true,
+    sunDiscColor: 0xffdfb0,
+    sunGlowColor: 0xff8a47,
   },
 };
