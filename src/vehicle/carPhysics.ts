@@ -3,7 +3,7 @@ import { InputState } from '../core/input';
 import { ClosestTrackResult, ROAD_HALF_WIDTH, TrackData } from '../track/trackData';
 import { ActiveBikePose, BikePoseMode } from './bikeModel';
 
-export type VehicleType = 'bria' | 'mghs' | 'bike';
+export type VehicleType = 'bria' | 'mghs' | 'bike' | 'scooter';
 
 /**
  * Technical Physics Constants (per AGENTS.md)
@@ -13,6 +13,7 @@ export const PHYSICS = {
   MAX_SPEED: 35.0, // ~126 km/h (Foxtron Bria)
   MGHS_MAX_SPEED: 37.0, // ~133 km/h (MG HS PHEV Turbo-Hybrid)
   BIKE_MAX_SPEED: 24.5, // ~88 km/h (Pro arcade downhill/sprint road bike)
+  SCOOTER_MAX_SPEED: 31.0, // ~112 km/h (155cc Taiwanese sport touge scooter)
   MAX_REVERSE: 10.0,
   ACCELERATION: 5.5, // m/s^2
   LAUNCH_BOOST: 3.0, // extra low-end torque at low speeds
@@ -24,6 +25,7 @@ export const PHYSICS = {
   MAX_STEER_ANGLE: 0.52, // rad (~30 deg)
   CAR_HALF_WIDTH: 0.95,
   BIKE_HALF_WIDTH: 0.48,
+  SCOOTER_HALF_WIDTH: 0.56,
 } as const;
 
 export interface CarState {
@@ -194,21 +196,25 @@ export class CarPhysics {
     const absForward = Math.abs(forwardSpeed);
 
     const isBike = this.state.vehicleType === 'bike';
+    const isScooter = this.state.vehicleType === 'scooter';
+    const isTwoWheeler = isBike || isScooter;
     const isMgHs = this.state.vehicleType === 'mghs';
     const maxSpeed = isBike
       ? PHYSICS.BIKE_MAX_SPEED
-      : isMgHs
-        ? PHYSICS.MGHS_MAX_SPEED
-        : PHYSICS.MAX_SPEED;
-    const maxReverse = isBike ? 3.5 : PHYSICS.MAX_REVERSE;
-    const baseAccel = isBike ? 4.8 : isMgHs ? 5.9 : PHYSICS.ACCELERATION;
-    const launchBoost = isBike ? 3.8 : isMgHs ? 3.4 : PHYSICS.LAUNCH_BOOST;
-    const brakeForce = isBike ? 11.0 : PHYSICS.BRAKE_FORCE;
-    const driftMinSpeed = isBike ? 8.5 : PHYSICS.DRIFT_MIN_SPEED;
+      : isScooter
+        ? PHYSICS.SCOOTER_MAX_SPEED
+        : isMgHs
+          ? PHYSICS.MGHS_MAX_SPEED
+          : PHYSICS.MAX_SPEED;
+    const maxReverse = isTwoWheeler ? 3.5 : PHYSICS.MAX_REVERSE;
+    const baseAccel = isBike ? 4.8 : isScooter ? 5.8 : isMgHs ? 5.9 : PHYSICS.ACCELERATION;
+    const launchBoost = isBike ? 3.8 : isScooter ? 4.2 : isMgHs ? 3.4 : PHYSICS.LAUNCH_BOOST;
+    const brakeForce = isBike ? 11.0 : isScooter ? 11.8 : PHYSICS.BRAKE_FORCE;
+    const driftMinSpeed = isTwoWheeler ? 9.0 : PHYSICS.DRIFT_MIN_SPEED;
 
-    // 2. Steering angle (nimble carving on road bike, stable at top speed on car)
+    // 2. Steering angle (nimble carving on two-wheelers, stable at top speed on car)
     const speedNorm = THREE.MathUtils.clamp(absForward / maxSpeed, 0, 1);
-    const speedSteerScale = THREE.MathUtils.lerp(1.0, isBike ? 0.64 : 0.58, speedNorm);
+    const speedSteerScale = THREE.MathUtils.lerp(1.0, isTwoWheeler ? 0.64 : 0.58, speedNorm);
     const steerAngle = input.steer * PHYSICS.MAX_STEER_ANGLE * speedSteerScale;
     this.state.steerAngle = steerAngle;
 
@@ -342,22 +348,26 @@ export class CarPhysics {
     forwardSpeed += accel * clampedDt;
     forwardSpeed = THREE.MathUtils.clamp(forwardSpeed, -maxReverse, maxSpeed);
 
-    // 5. Yaw rotation, bike corner lean & lateral grip
+    // 5. Yaw rotation, two-wheeler corner lean & lateral grip
     const dirSign = forwardSpeed >= -0.1 ? 1 : -1;
-    const turnSpeedFactor = THREE.MathUtils.clamp(absForward / (isBike ? 4.0 : 5.5), 0, 1);
+    const turnSpeedFactor = THREE.MathUtils.clamp(absForward / (isTwoWheeler ? 4.0 : 5.5), 0, 1);
 
-    let yawRate = steerAngle * (isBike ? 2.85 : 2.55) * turnSpeedFactor * dirSign;
+    let yawRate = steerAngle * (isTwoWheeler ? 2.82 : 2.55) * turnSpeedFactor * dirSign;
     if (this.state.isDrifting) {
       yawRate *= 1.32;
-      const driftKick = -steerAngle * forwardSpeed * (isBike ? 0.9 : 1.15);
+      const driftKick = -steerAngle * forwardSpeed * (isTwoWheeler ? 0.92 : 1.15);
       lateralSpeed += driftKick * clampedDt;
     }
 
     this.heading += yawRate * clampedDt;
 
-    // Road-bike lean angle into the turn (+steerAngle is left turn => lean left around -Z => +rotZ)
-    this.state.leanAngle = isBike
-      ? THREE.MathUtils.clamp(steerAngle * turnSpeedFactor * (0.65 + speedNorm * 0.45), -0.44, 0.44)
+    // Two-wheeler lean angle into the turn (+steerAngle is left turn => lean left around -Z => +rotZ)
+    this.state.leanAngle = isTwoWheeler
+      ? THREE.MathUtils.clamp(
+          steerAngle * turnSpeedFactor * (isScooter ? 0.72 + speedNorm * 0.48 : 0.65 + speedNorm * 0.45),
+          -0.46,
+          0.46
+        )
       : 0;
 
     // Lateral tire friction attenuation during drift vs crisp grip normally
@@ -389,7 +399,11 @@ export class CarPhysics {
     this.state.trackSampleIndex = this.closest.sampleIndex;
     this.state.trackT = this.closest.t;
 
-    const halfWidth = isBike ? PHYSICS.BIKE_HALF_WIDTH : PHYSICS.CAR_HALF_WIDTH;
+    const halfWidth = isBike
+      ? PHYSICS.BIKE_HALF_WIDTH
+      : isScooter
+        ? PHYSICS.SCOOTER_HALF_WIDTH
+        : PHYSICS.CAR_HALF_WIDTH;
     const maxLateral = ROAD_HALF_WIDTH - halfWidth;
     let lat = this.closest.lateralOffset;
 
@@ -472,6 +486,28 @@ export class CarPhysics {
         this.state.rpm = cadenceNorm;
       }
       this.state.backfireTriggered = false;
+      this.prevGear = this.state.gear;
+      this.prevThrottle = throttle;
+      return;
+    }
+
+    if (this.state.vehicleType === 'scooter') {
+      // Smooth CVT automatic transmission (displays D/1..5 speed band + smooth CVT RPM ramp)
+      const absKmh = Math.abs(kmh);
+      if (this.state.speed < -0.2) {
+        this.state.gear = 0;
+        this.state.rpm = 0.25;
+      } else {
+        this.state.gear = THREE.MathUtils.clamp(Math.floor(absKmh / 24) + 1, 1, 5);
+        const speedFrac = THREE.MathUtils.clamp(absKmh / 112, 0, 1);
+        const targetRpm = throttle > 0
+          ? THREE.MathUtils.clamp(0.32 + speedFrac * 0.68, 0.22, 1.0)
+          : THREE.MathUtils.clamp(0.14 + speedFrac * 0.42, 0.14, 0.65);
+        this.state.rpm += (targetRpm - this.state.rpm) * 0.18;
+      }
+      if (this.prevThrottle > 0.5 && throttle === 0 && this.state.rpm > 0.65 && absKmh > 35) {
+        this.state.backfireTriggered = true;
+      }
       this.prevGear = this.state.gear;
       this.prevThrottle = throttle;
       return;

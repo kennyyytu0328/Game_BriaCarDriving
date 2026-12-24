@@ -23,7 +23,7 @@ export class CameraRig {
 
   constructor(aspect: number, viewportHeight = 800) {
     this.viewportHeight = Math.max(1, viewportHeight);
-    this.camera = new THREE.PerspectiveCamera(this.getBaseFov(aspect), aspect, 0.3, 420);
+    this.camera = new THREE.PerspectiveCamera(this.getBaseFov(aspect), aspect, 0.3, 1400);
   }
 
   private getPortraitFactor(aspect: number): number {
@@ -54,14 +54,17 @@ export class CameraRig {
     this.smoothedUp.copy(state.up).lerp(this.worldUp, 0.55).normalize();
     this.smoothedRight.crossVectors(this.smoothedForward, this.smoothedUp).normalize();
     this.smoothedDriftSwing = 0;
-    this.bikeCameraBlend = state.vehicleType === 'bike' ? 1 : 0;
+    this.bikeCameraBlend =
+      state.vehicleType === 'bike' ? 1 : state.vehicleType === 'scooter' ? 0.85 : 0;
     this.suvCameraBlend = state.vehicleType === 'mghs' ? 1 : 0;
     const maxSpd =
       state.vehicleType === 'bike'
         ? PHYSICS.BIKE_MAX_SPEED
-        : state.vehicleType === 'mghs'
-          ? PHYSICS.MGHS_MAX_SPEED
-          : PHYSICS.MAX_SPEED;
+        : state.vehicleType === 'scooter'
+          ? PHYSICS.SCOOTER_MAX_SPEED
+          : state.vehicleType === 'mghs'
+            ? PHYSICS.MGHS_MAX_SPEED
+            : PHYSICS.MAX_SPEED;
     this.smoothedSpeedRatio = THREE.MathUtils.clamp(state.speedAbs / maxSpd, 0, 1);
     this.shakeMagnitude = 0;
     this.currentRoll = 0;
@@ -145,13 +148,16 @@ export class CameraRig {
     const maxSpd =
       state.vehicleType === 'bike'
         ? PHYSICS.BIKE_MAX_SPEED
-        : state.vehicleType === 'mghs'
-          ? PHYSICS.MGHS_MAX_SPEED
-          : PHYSICS.MAX_SPEED;
+        : state.vehicleType === 'scooter'
+          ? PHYSICS.SCOOTER_MAX_SPEED
+          : state.vehicleType === 'mghs'
+            ? PHYSICS.MGHS_MAX_SPEED
+            : PHYSICS.MAX_SPEED;
     const speedRatio = THREE.MathUtils.clamp(state.speedAbs / maxSpd, 0, 1);
     this.smoothedSpeedRatio += (speedRatio - this.smoothedSpeedRatio) * (1 - Math.exp(-5.0 * clampedDt));
 
-    const targetBikeBlend = state.vehicleType === 'bike' ? 1 : 0;
+    const targetBikeBlend =
+      state.vehicleType === 'bike' ? 1 : state.vehicleType === 'scooter' ? 0.85 : 0;
     const targetSuvBlend = state.vehicleType === 'mghs' ? 1 : 0;
     this.bikeCameraBlend += (targetBikeBlend - this.bikeCameraBlend) * (1 - Math.exp(-6.5 * clampedDt));
     this.suvCameraBlend += (targetSuvBlend - this.suvCameraBlend) * (1 - Math.exp(-6.5 * clampedDt));

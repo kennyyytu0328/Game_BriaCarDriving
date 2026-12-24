@@ -3,7 +3,7 @@ import { TerrainData } from '../track/terrain';
 import { ROAD_HALF_WIDTH, TrackClearanceXZ, TrackData } from '../track/trackData';
 
 /**
- * Deterministic PRNG so the lush Bei-Yi forest layout is consistent across reloads.
+ * Deterministic PRNG so vegetation layout is consistent across reloads.
  */
 function mulberry32(seed: number): () => number {
   let a = seed;
@@ -16,10 +16,6 @@ function mulberry32(seed: number): () => number {
   };
 }
 
-/**
- * Zero-dependency helper to merge simple BufferGeometries (positions + normals)
- * into a single organic geometry for InstancedMesh rendering.
- */
 function mergeSimpleGeometries(geometries: THREE.BufferGeometry[]): THREE.BufferGeometry {
   const nonIndexed = geometries.map((g) => {
     const ni = g.index ? g.toNonIndexed() : g.clone();
@@ -51,10 +47,6 @@ function mergeSimpleGeometries(geometries: THREE.BufferGeometry[]): THREE.Buffer
   return merged;
 }
 
-/**
- * Organic billowing subtropical broadleaf tree crown (樟樹 / 相思樹 / 楠木).
- * Max horizontal radius ~3.55m at scale = 1.
- */
 function createBroadleafCrownGeometry(overhangBiasX = 0, canopyLiftY = 0): THREE.BufferGeometry {
   const puffs: THREE.BufferGeometry[] = [];
   const specs: [number, number, number, number, number, number][] = [
@@ -74,13 +66,10 @@ function createBroadleafCrownGeometry(overhangBiasX = 0, canopyLiftY = 0): THREE
   return mergeSimpleGeometries(puffs);
 }
 
-/**
- * Y-branched natural tree trunk for broadleaf mountain trees.
- */
 function createBroadleafTrunkGeometry(trunkHeight = 4.8, leanX = 0): THREE.BufferGeometry {
   const parts: THREE.BufferGeometry[] = [];
 
-  const mainTrunk = new THREE.CylinderGeometry(0.20, 0.36, trunkHeight, 6);
+  const mainTrunk = new THREE.CylinderGeometry(0.2, 0.36, trunkHeight, 6);
   mainTrunk.translate(0, trunkHeight * 0.5, 0);
   if (leanX !== 0) {
     mainTrunk.rotateZ(-leanX * 0.08);
@@ -100,15 +89,11 @@ function createBroadleafTrunkGeometry(trunkHeight = 4.8, leanX = 0): THREE.Buffe
   return mergeSimpleGeometries(parts);
 }
 
-/**
- * Dense multi-puff roadside shrub / jungle embankment bush geometry.
- * Max horizontal radius ~1.85m at scale = 1.
- */
 function createShrubClusterGeometry(): THREE.BufferGeometry {
   const puffs: THREE.BufferGeometry[] = [];
   const specs: [number, number, number, number][] = [
     [0, 0.72, 0, 1.05],
-    [-0.75, 0.52, 0.40, 0.78],
+    [-0.75, 0.52, 0.4, 0.78],
     [0.75, 0.56, -0.32, 0.82],
     [0.08, 1.18, 0.12, 0.68],
   ];
@@ -121,10 +106,251 @@ function createShrubClusterGeometry(): THREE.BufferGeometry {
   return mergeSimpleGeometries(puffs);
 }
 
+interface InstanceItem {
+  pos: THREE.Vector3;
+  scaleX: number;
+  scaleY: number;
+  scaleZ: number;
+  rotY: number;
+  rotX: number;
+  rotZ: number;
+  color: THREE.Color;
+}
+
+export function buildVegetation(track: TrackData, terrain: TerrainData): THREE.Group {
+  if (track.routeId === 'coastal') {
+    return buildCoastalVegetation(track, terrain);
+  }
+  return buildMountainVegetation(track, terrain);
+}
+
+/**
+ * Coastal Sunshine Vegetation:
+ * - Strictly keeps the OCEAN SIDE (+right) open so the panoramic sea, bay & beach views shine!
+ * - Places low coastal scrub/bushes along the dirt cliff shoulder (Photo 1) & beach dunes (Photo 4).
+ * - Populates inland coastal hills & Emerald Cove islets with sunlit green + warm autumn-tinted trees (Photo 3).
+ */
+export function buildCoastalVegetation(track: TrackData, terrain: TerrainData): THREE.Group {
+  const group = new THREE.Group();
+  group.name = 'CoastalVegetation';
+
+  const rand = mulberry32(202612);
+  const { samples } = track;
+  const n = samples.length;
+
+  const guardrailOuterEdge = ROAD_HALF_WIDTH + 0.65;
+  const clearance: TrackClearanceXZ = {
+    dist: 0,
+    nearestY: 4,
+    nearestCurv: 0,
+    signedLateral: 0,
+    nearestT: 0,
+    coastalSector: 'boardwalk',
+  };
+
+  const coastalGreenPalette = [
+    new THREE.Color(0x3a6f2e),
+    new THREE.Color(0x4b8234),
+    new THREE.Color(0x5f943c),
+    new THREE.Color(0x709e44),
+    new THREE.Color(0x335d27),
+  ];
+
+  // Warm autumn / sunlit headland hues for Sector 3 Cove Overlook (Photo 3)
+  const coveWarmPalette = [
+    new THREE.Color(0x4b7832),
+    new THREE.Color(0x7a8a34),
+    new THREE.Color(0xb07c2e),
+    new THREE.Color(0xc46b29),
+    new THREE.Color(0x8e6b2b),
+  ];
+
+  const coastalShrubPalette = [
+    new THREE.Color(0x4a7330),
+    new THREE.Color(0x5d8436),
+    new THREE.Color(0x6d823b),
+    new THREE.Color(0x7c7a3c), // sun-baked coastal scrub (Photo 1)
+    new THREE.Color(0x3e6229),
+  ];
+
+  const trees: InstanceItem[] = [];
+  const shrubs: InstanceItem[] = [];
+  const candidate = new THREE.Vector3();
+
+  // 1. Roadside Coastal Corridor
+  for (let i = 0; i < n; i += 3) {
+    const s = samples[i];
+
+    // 1a. Ocean side (+1): ONLY low coastal scrub hugging the shoulder (never blocking the ocean!)
+    if (rand() < (s.coastalSector === 'sunlit_cliff' ? 0.55 : 0.35)) {
+      const sc = 0.42 + rand() * 0.45;
+      const shrubRadius = 1.9 * sc;
+      const d = guardrailOuterEdge + shrubRadius + 1.0 + rand() * 5.0;
+      candidate.copy(s.position).addScaledVector(s.right, d);
+      track.distanceToCenterlineXZ(candidate.x, candidate.z, clearance);
+      const ty = terrain.getHeightAt(candidate.x, candidate.z);
+      if (clearance.dist >= guardrailOuterEdge + shrubRadius + 0.5 && ty > 1.2) {
+        shrubs.push({
+          pos: new THREE.Vector3(candidate.x, ty - 0.12, candidate.z),
+          scaleX: sc * (1.0 + rand() * 0.4),
+          scaleY: sc * (0.55 + rand() * 0.35), // keep low!
+          scaleZ: sc * (1.0 + rand() * 0.4),
+          rotY: rand() * Math.PI * 2,
+          rotX: 0,
+          rotZ: 0,
+          color: coastalShrubPalette[Math.floor(rand() * coastalShrubPalette.length)],
+        });
+      }
+    }
+
+    // 1b. Inland side (-1): Coastal bushes + sunlit coastal trees
+    if (rand() < 0.62) {
+      const sc = 0.65 + rand() * 0.75;
+      const shrubRadius = 1.9 * sc;
+      const d = guardrailOuterEdge + shrubRadius + 0.7 + rand() * 4.5;
+      candidate.copy(s.position).addScaledVector(s.right, -d);
+      track.distanceToCenterlineXZ(candidate.x, candidate.z, clearance);
+      const ty = terrain.getHeightAt(candidate.x, candidate.z);
+      if (clearance.dist >= guardrailOuterEdge + shrubRadius + 0.4 && ty > 0.8) {
+        shrubs.push({
+          pos: new THREE.Vector3(candidate.x, ty - 0.12, candidate.z),
+          scaleX: sc * (0.9 + rand() * 0.35),
+          scaleY: sc * (0.7 + rand() * 0.4),
+          scaleZ: sc * (0.9 + rand() * 0.35),
+          rotY: rand() * Math.PI * 2,
+          rotX: 0,
+          rotZ: 0,
+          color: coastalShrubPalette[Math.floor(rand() * coastalShrubPalette.length)],
+        });
+      }
+    }
+
+    // Inland trees (sparser on grassy surf_cliff so green headlands show like Photo 2, richer on cove_overlook like Photo 3)
+    const treeChance =
+      s.coastalSector === 'cove_overlook'
+        ? 0.72
+        : s.coastalSector === 'boardwalk'
+          ? 0.45
+          : s.coastalSector === 'sunlit_cliff'
+            ? 0.22
+            : 0.28;
+
+    if (rand() < treeChance) {
+      const sc = 0.78 + rand() * 0.85;
+      const crownRadius = 3.55 * sc;
+      const d = guardrailOuterEdge + crownRadius + 2.5 + rand() * 26.0;
+      candidate.copy(s.position).addScaledVector(s.right, -d);
+      track.distanceToCenterlineXZ(candidate.x, candidate.z, clearance);
+      const ty = terrain.getHeightAt(candidate.x, candidate.z);
+      if (clearance.dist >= guardrailOuterEdge + crownRadius + 1.2 && ty > 1.5) {
+        const pal = s.coastalSector === 'cove_overlook' ? coveWarmPalette : coastalGreenPalette;
+        trees.push({
+          pos: new THREE.Vector3(candidate.x, ty - 0.4, candidate.z),
+          scaleX: sc * (0.9 + rand() * 0.28),
+          scaleY: sc * (0.85 + rand() * 0.38),
+          scaleZ: sc * (0.9 + rand() * 0.28),
+          rotY: rand() * Math.PI * 2,
+          rotX: (rand() - 0.5) * 0.05,
+          rotZ: (rand() - 0.5) * 0.05,
+          color: pal[Math.floor(rand() * pal.length)],
+        });
+      }
+    }
+  }
+
+  // 2. Inland Peninsula Hills & Emerald Cove Wooded Islets (Photo 3!)
+  const gridStep = 28;
+  for (let gx = terrain.minX + 50; gx < terrain.maxX - 50; gx += gridStep) {
+    for (let gz = terrain.minZ + 50; gz < terrain.maxZ - 50; gz += gridStep) {
+      if (rand() > 0.48) continue;
+      const wx = gx + (rand() - 0.5) * gridStep * 0.85;
+      const wz = gz + (rand() - 0.5) * gridStep * 0.85;
+      const ty = terrain.getHeightAt(wx, wz);
+      if (ty < 3.2) continue; // Never place trees in the ocean or on low sandy beaches!
+
+      track.distanceToCenterlineXZ(wx, wz, clearance);
+      const sc = 1.15 + rand() * 1.25;
+      const crownRadius = 3.6 * sc;
+
+      // Only populate inland hills OR far offshore cove islets (dist > 60m on ocean side)
+      if (clearance.signedLateral > 0 && clearance.dist < 58) continue;
+      if (clearance.dist < guardrailOuterEdge + crownRadius + 6.0) continue;
+
+      const isCoveArea = wx < -620 && wz < -120 && wz > -760;
+      const pal = isCoveArea ? coveWarmPalette : coastalGreenPalette;
+      trees.push({
+        pos: new THREE.Vector3(wx, ty - 0.7, wz),
+        scaleX: sc * (0.92 + rand() * 0.3),
+        scaleY: sc * (0.85 + rand() * 0.35),
+        scaleZ: sc * (0.92 + rand() * 0.3),
+        rotY: rand() * Math.PI * 2,
+        rotX: 0,
+        rotZ: 0,
+        color: pal[Math.floor(rand() * pal.length)],
+      });
+    }
+  }
+
+  const dummy = new THREE.Object3D();
+  const trunkMat = new THREE.MeshStandardMaterial({
+    color: 0x574434,
+    roughness: 0.95,
+    flatShading: true,
+  });
+  const canopyMat = new THREE.MeshStandardMaterial({
+    color: 0xffffff,
+    roughness: 0.85,
+    metalness: 0.02,
+    flatShading: true,
+  });
+
+  if (trees.length > 0) {
+    const crownGeo = createBroadleafCrownGeometry(0, 0);
+    const trunkGeo = createBroadleafTrunkGeometry(4.4, 0);
+    const trunks = new THREE.InstancedMesh(trunkGeo, trunkMat, trees.length);
+    const crowns = new THREE.InstancedMesh(crownGeo, canopyMat, trees.length);
+    crowns.receiveShadow = true;
+
+    for (let i = 0; i < trees.length; i++) {
+      const t = trees[i];
+      dummy.position.copy(t.pos);
+      dummy.rotation.set(t.rotX, t.rotY, t.rotZ);
+      dummy.scale.set(t.scaleX, t.scaleY, t.scaleZ);
+      dummy.updateMatrix();
+      trunks.setMatrixAt(i, dummy.matrix);
+      crowns.setMatrixAt(i, dummy.matrix);
+      crowns.setColorAt(i, t.color);
+    }
+    trunks.instanceMatrix.needsUpdate = true;
+    crowns.instanceMatrix.needsUpdate = true;
+    if (crowns.instanceColor) crowns.instanceColor.needsUpdate = true;
+    group.add(trunks, crowns);
+  }
+
+  if (shrubs.length > 0) {
+    const shrubGeo = createShrubClusterGeometry();
+    const shrubMesh = new THREE.InstancedMesh(shrubGeo, canopyMat, shrubs.length);
+    shrubMesh.receiveShadow = true;
+    for (let i = 0; i < shrubs.length; i++) {
+      const sh = shrubs[i];
+      dummy.position.copy(sh.pos);
+      dummy.rotation.set(sh.rotX, sh.rotY, sh.rotZ);
+      dummy.scale.set(sh.scaleX, sh.scaleY, sh.scaleZ);
+      dummy.updateMatrix();
+      shrubMesh.setMatrixAt(i, dummy.matrix);
+      shrubMesh.setColorAt(i, sh.color);
+    }
+    shrubMesh.instanceMatrix.needsUpdate = true;
+    if (shrubMesh.instanceColor) shrubMesh.instanceColor.needsUpdate = true;
+    group.add(shrubMesh);
+  }
+
+  return group;
+}
+
 /**
  * Generates an authentic, ultra-lush Taiwanese Bei-Yi subtropical mountain forest
- * with STRICT outer-radius road clearance checks against the exact continuous spline
- * so ZERO bushes, trunks, or low foliage can EVER intrude onto the asphalt or guardrails!
+ * with STRICT outer-radius road clearance checks against the exact continuous spline.
  */
 export function buildMountainVegetation(track: TrackData, terrain: TerrainData): THREE.Group {
   const group = new THREE.Group();
@@ -134,11 +360,16 @@ export function buildMountainVegetation(track: TrackData, terrain: TerrainData):
   const { samples } = track;
   const n = samples.length;
 
-  // Guardrail outer edge sits at ROAD_HALF_WIDTH + 0.55m
   const guardrailOuterEdge = ROAD_HALF_WIDTH + 0.65;
-  const clearance: TrackClearanceXZ = { dist: 0, nearestY: 12, nearestCurv: 0 };
+  const clearance: TrackClearanceXZ = {
+    dist: 0,
+    nearestY: 12,
+    nearestCurv: 0,
+    signedLateral: 0,
+    nearestT: 0,
+    coastalSector: 'surf_cliff',
+  };
 
-  // Rich Taiwanese subtropical broadleaf green palette
   const canopyPalette = [
     new THREE.Color(0x285224),
     new THREE.Color(0x2f6129),
@@ -148,7 +379,7 @@ export function buildMountainVegetation(track: TrackData, terrain: TerrainData):
     new THREE.Color(0x73a63e),
     new THREE.Color(0x4c6e2c),
     new THREE.Color(0x83a649),
-    new THREE.Color(0x9cb389), // occasional blooming tung tree (油桐花)
+    new THREE.Color(0x9cb389),
   ];
 
   const shrubPalette = [
@@ -164,31 +395,16 @@ export function buildMountainVegetation(track: TrackData, terrain: TerrainData):
     return canopyPalette[Math.floor(rand() * 8)];
   }
 
-  interface InstanceItem {
-    pos: THREE.Vector3;
-    scaleX: number;
-    scaleY: number;
-    scaleZ: number;
-    rotY: number;
-    rotX: number;
-    rotZ: number;
-    color: THREE.Color;
-  }
-
   const broadleafTrees: InstanceItem[] = [];
   const overhangTrees: InstanceItem[] = [];
   const roadsideShrubs: InstanceItem[] = [];
   const bambooStalks: { pos: THREE.Vector3; scale: number; leanX: number; leanZ: number }[] = [];
   const candidate = new THREE.Vector3();
 
-  // =========================================================================
-  // 1. ROADSIDE CORRIDOR: Strict radius-checked shrubs, trees & high green tunnels
-  // =========================================================================
   for (let i = 0; i < n; i += 2) {
     const s = samples[i];
 
     for (const side of [-1, 1]) {
-      // 1a. Embankment shrubs hugging STRICTLY OUTSIDE the guardrail
       const shrubScale = 0.7 + rand() * 0.9;
       const shrubScaleX = shrubScale * (0.9 + rand() * 0.35);
       const shrubScaleZ = shrubScale * (0.9 + rand() * 0.35);
@@ -212,14 +428,12 @@ export function buildMountainVegetation(track: TrackData, terrain: TerrainData):
         });
       }
 
-      // 1b. Frontline tall broadleaf trees (outer crown radius kept strictly outside asphalt!)
       if (rand() < 0.78) {
         const sc = 0.85 + rand() * 0.95;
         const scX = sc * (0.85 + rand() * 0.3);
         const scZ = sc * (0.85 + rand() * 0.3);
         const crownRadius = 3.55 * Math.max(scX, scZ);
 
-        // ~22% tall green-tunnel trees arching HIGH overhead (y >= roadY + 7m, never blocking car/camera!)
         const wantOverhang = rand() < 0.22;
         if (wantOverhang) {
           const trunkDist = guardrailOuterEdge + 3.4 + rand() * 2.5;
@@ -227,7 +441,6 @@ export function buildMountainVegetation(track: TrackData, terrain: TerrainData):
           track.distanceToCenterlineXZ(candidate.x, candidate.z, clearance);
           const ty = terrain.getHeightAt(candidate.x, candidate.z);
 
-          // Only place overhanging green-tunnel trees on level or higher embankments so canopy stays HIGH above road!
           if (clearance.dist >= guardrailOuterEdge + 3.0 && ty >= clearance.nearestY - 1.0) {
             const inwardX = -side * s.right.x;
             const inwardZ = -side * s.right.z;
@@ -245,7 +458,6 @@ export function buildMountainVegetation(track: TrackData, terrain: TerrainData):
             });
           }
         } else {
-          // Regular lush broadleaf tree: entire foliage stays safely outside the road edge!
           const treeDist = guardrailOuterEdge + crownRadius + 0.8 + rand() * 10.5;
           candidate.copy(s.position).addScaledVector(s.right, side * treeDist);
           track.distanceToCenterlineXZ(candidate.x, candidate.z, clearance);
@@ -265,7 +477,6 @@ export function buildMountainVegetation(track: TrackData, terrain: TerrainData):
         }
       }
 
-      // 1c. Mid-slope continuous canopy carpet (18m - 62m from road edge)
       if (rand() < 0.72) {
         const sc = 1.15 + rand() * 1.3;
         const crownRadius = 3.6 * sc;
@@ -287,7 +498,6 @@ export function buildMountainVegetation(track: TrackData, terrain: TerrainData):
         }
       }
 
-      // 1d. Taiwanese mountain bamboo groves strictly outside road corridor
       if (i % 6 === 0 && rand() < 0.25) {
         const bDist = guardrailOuterEdge + 3.6 + rand() * 8.5;
         candidate.copy(s.position).addScaledVector(s.right, side * bDist);
@@ -311,9 +521,6 @@ export function buildMountainVegetation(track: TrackData, terrain: TerrainData):
     }
   }
 
-  // =========================================================================
-  // 2. DISTANT HILLSIDE JUNGLE CARPET (Covers mountain ridges across the 4.3 km pass)
-  // =========================================================================
   const gridStep = 26;
   for (let gx = terrain.minX + 40; gx < terrain.maxX - 40; gx += gridStep) {
     for (let gz = terrain.minZ + 40; gz < terrain.maxZ - 40; gz += gridStep) {
@@ -340,9 +547,6 @@ export function buildMountainVegetation(track: TrackData, terrain: TerrainData):
     }
   }
 
-  // =========================================================================
-  // 3. BUILD INSTANCED MESHES (60 FPS single draw call per foliage layer)
-  // =========================================================================
   const dummy = new THREE.Object3D();
 
   const trunkMat = new THREE.MeshStandardMaterial({
@@ -357,7 +561,6 @@ export function buildMountainVegetation(track: TrackData, terrain: TerrainData):
     flatShading: true,
   });
 
-  // 3a. Main Subtropical Broadleaf Forest
   if (broadleafTrees.length > 0) {
     const crownGeo = createBroadleafCrownGeometry(0, 0);
     const trunkGeo = createBroadleafTrunkGeometry(4.8, 0);
@@ -382,7 +585,6 @@ export function buildMountainVegetation(track: TrackData, terrain: TerrainData):
     group.add(trunks, crowns);
   }
 
-  // 3b. Tall Overhanging Green-Tunnel Canopy Trees (canopy lifted +2.4m so it arches HIGH overhead!)
   if (overhangTrees.length > 0) {
     const overhangCrownGeo = createBroadleafCrownGeometry(2.4, 2.4);
     const overhangTrunkGeo = createBroadleafTrunkGeometry(7.2, 0.7);
@@ -409,7 +611,6 @@ export function buildMountainVegetation(track: TrackData, terrain: TerrainData):
     group.add(oTrunks, oCrowns);
   }
 
-  // 3c. Dense Roadside Embankment Shrubs & Hedges (strictly outside guardrails!)
   if (roadsideShrubs.length > 0) {
     const shrubGeo = createShrubClusterGeometry();
     const shrubMesh = new THREE.InstancedMesh(shrubGeo, canopyMat, roadsideShrubs.length);
@@ -429,7 +630,6 @@ export function buildMountainVegetation(track: TrackData, terrain: TerrainData):
     group.add(shrubMesh);
   }
 
-  // 3d. Taiwanese Mountain Bamboo Groves
   if (bambooStalks.length > 0) {
     const bambooGeo = new THREE.CylinderGeometry(0.055, 0.085, 9.2, 5);
     bambooGeo.translate(0, 4.6, 0);

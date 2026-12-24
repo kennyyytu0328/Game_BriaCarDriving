@@ -39,7 +39,7 @@ function createChevronTexture(pointRight: boolean): THREE.CanvasTexture {
   return tex;
 }
 
-function createKmMarkerTexture(kmLabel: string): THREE.CanvasTexture {
+function createKmMarkerTexture(routeLabel: string, kmLabel: string, shieldColor: string): THREE.CanvasTexture {
   const canvas = document.createElement('canvas');
   canvas.width = 128;
   canvas.height = 256;
@@ -49,8 +49,8 @@ function createKmMarkerTexture(kmLabel: string): THREE.CanvasTexture {
   ctx.fillStyle = '#e7ecef';
   ctx.fillRect(0, 0, 128, 256);
 
-  // Blue Taiwanese provincial highway shield header
-  ctx.fillStyle = '#1956b3';
+  // Taiwanese provincial highway shield header
+  ctx.fillStyle = shieldColor;
   ctx.fillRect(14, 18, 100, 94);
   ctx.strokeStyle = '#ffffff';
   ctx.lineWidth = 4;
@@ -60,12 +60,60 @@ function createKmMarkerTexture(kmLabel: string): THREE.CanvasTexture {
   ctx.font = 'bold 40px "Segoe UI", sans-serif';
   ctx.textAlign = 'center';
   ctx.textBaseline = 'middle';
-  ctx.fillText('台9', 64, 68);
+  ctx.fillText(routeLabel, 64, 68);
 
   // Kilometer number
   ctx.fillStyle = '#1a2026';
   ctx.font = 'bold 42px "Segoe UI", sans-serif';
   ctx.fillText(kmLabel, 64, 178);
+
+  const tex = new THREE.CanvasTexture(canvas);
+  tex.colorSpace = THREE.SRGBColorSpace;
+  return tex;
+}
+
+/**
+ * Iconic Taiwanese blue circular Bikeway sign (自行車專用道).
+ */
+function createBikeRouteSignTexture(): THREE.CanvasTexture {
+  const canvas = document.createElement('canvas');
+  canvas.width = 128;
+  canvas.height = 128;
+  const ctx = canvas.getContext('2d')!;
+
+  ctx.clearRect(0, 0, 128, 128);
+  ctx.fillStyle = '#0d6efd';
+  ctx.beginPath();
+  ctx.arc(64, 64, 60, 0, Math.PI * 2);
+  ctx.fill();
+
+  ctx.strokeStyle = '#ffffff';
+  ctx.lineWidth = 7;
+  ctx.beginPath();
+  ctx.arc(64, 64, 52, 0, Math.PI * 2);
+  ctx.stroke();
+
+  // Simple crisp white bicycle silhouette
+  ctx.strokeStyle = '#ffffff';
+  ctx.lineWidth = 5;
+  ctx.beginPath();
+  ctx.arc(41, 78, 14, 0, Math.PI * 2);
+  ctx.stroke();
+  ctx.beginPath();
+  ctx.arc(87, 78, 14, 0, Math.PI * 2);
+  ctx.stroke();
+
+  ctx.beginPath();
+  ctx.moveTo(41, 78);
+  ctx.lineTo(59, 54);
+  ctx.lineTo(80, 54);
+  ctx.lineTo(87, 78);
+  ctx.moveTo(59, 54);
+  ctx.lineTo(63, 78);
+  ctx.lineTo(41, 78);
+  ctx.moveTo(76, 46);
+  ctx.lineTo(84, 46);
+  ctx.stroke();
 
   const tex = new THREE.CanvasTexture(canvas);
   tex.colorSpace = THREE.SRGBColorSpace;
@@ -81,11 +129,9 @@ function createTaipowerPoleTexture(): THREE.CanvasTexture {
   canvas.height = 256;
   const ctx = canvas.getContext('2d')!;
 
-  // Weathered grey concrete upper pole
   ctx.fillStyle = '#7c8287';
   ctx.fillRect(0, 0, 64, 256);
 
-  // Lower yellow/black hazard diagonal stripes (bottom 25% of pole)
   ctx.fillStyle = '#f2be1a';
   ctx.fillRect(0, 192, 64, 64);
   ctx.strokeStyle = '#141414';
@@ -102,9 +148,6 @@ function createTaipowerPoleTexture(): THREE.CanvasTexture {
   return tex;
 }
 
-/**
- * Taiwanese red-ring Speed Limit 40 circular sign (速限40).
- */
 function createSpeedLimitTexture(): THREE.CanvasTexture {
   const canvas = document.createElement('canvas');
   canvas.width = 128;
@@ -134,9 +177,6 @@ function createSpeedLimitTexture(): THREE.CanvasTexture {
   return tex;
 }
 
-/**
- * Taiwanese red-bordered triangular Winding Road warning sign (連續彎路).
- */
 function createWindingWarningTexture(): THREE.CanvasTexture {
   const canvas = document.createElement('canvas');
   canvas.width = 128;
@@ -156,7 +196,6 @@ function createWindingWarningTexture(): THREE.CanvasTexture {
   ctx.fill();
   ctx.stroke();
 
-  // S-curve arrow icon inside triangle
   ctx.strokeStyle = '#15181c';
   ctx.lineWidth = 8;
   ctx.lineCap = 'round';
@@ -178,21 +217,209 @@ function createWindingWarningTexture(): THREE.CanvasTexture {
   return tex;
 }
 
-/**
- * Scatters iconic Taiwanese Route 9 (北宜公路) roadside props:
- * - Orange convex mirrors (反光鏡) at sharp hairpins
- * - Yellow/black chevron warning signs (彎道警告牌) along outer curves
- * - Route 9 kilometer stone markers (台9線里程碑)
- * - Guardrail reflectors & mountain utility poles
- */
 export function buildRoadsideProps(track: TrackData): THREE.Group {
+  if (track.routeId === 'coastal') {
+    return buildCoastalProps(track);
+  }
+  return buildRoute9Props(track);
+}
+
+/**
+ * Coastal Sunshine Bikeway / Tai-2 Coastal Highway Props:
+ * Keeps ocean horizon uncluttered while adding authentic Taiwanese coastal charm:
+ * - Blue circular Bike Route signs (自行車專用道)
+ * - Route 2 coastal kilometer markers (台2線里程碑)
+ * - Scenic coastal wooden overlook benches along the cove & beach
+ * - Subtle amber reflectors on seaside railing posts
+ */
+function buildCoastalProps(track: TrackData): THREE.Group {
+  const group = new THREE.Group();
+  group.name = 'CoastalRoadProps';
+
+  const { samples } = track;
+  const n = samples.length;
+
+  const poleMat = new THREE.MeshStandardMaterial({
+    color: 0x9aa4ad,
+    roughness: 0.45,
+    metalness: 0.6,
+  });
+  const signPoleGeo = new THREE.CylinderGeometry(0.045, 0.045, 2.5, 6);
+  const bikeSignMat = new THREE.MeshStandardMaterial({
+    map: createBikeRouteSignTexture(),
+    transparent: true,
+    roughness: 0.35,
+    side: THREE.DoubleSide,
+  });
+  const bikeSignGeo = new THREE.PlaneGeometry(0.76, 0.76);
+
+  // 1. Blue Bikeway Signs on the inland (-1) side so they never block the sea view
+  const bikeSignStep = 140;
+  for (let i = 40; i < n; i += bikeSignStep) {
+    const s = samples[i];
+    const signPost = new THREE.Group();
+    signPost.position
+      .copy(s.position)
+      .addScaledVector(s.right, -(ROAD_HALF_WIDTH + 1.2));
+    signPost.lookAt(signPost.position.clone().addScaledVector(s.tangent, -6));
+
+    const pole = new THREE.Mesh(signPoleGeo, poleMat);
+    pole.position.y = 1.25;
+    pole.castShadow = true;
+    signPost.add(pole);
+
+    const disc = new THREE.Mesh(bikeSignGeo, bikeSignMat);
+    disc.position.set(0, 2.35, 0.05);
+    signPost.add(disc);
+
+    group.add(signPost);
+  }
+
+  // 2. Route 2 Kilometer Stone Markers (台2線里程碑) on inland side
+  const kmStoneGeo = new THREE.BoxGeometry(0.42, 1.05, 0.22);
+  const kmSideMat = new THREE.MeshStandardMaterial({ color: 0xe2e8ec, roughness: 0.85 });
+  const kmCount = 12;
+  const kmStep = Math.floor(n / kmCount);
+
+  for (let k = 0; k < kmCount; k++) {
+    const idx = (k * kmStep + 80) % n;
+    const s = samples[idx];
+    const kmNum = `${12 + k}K`;
+    const faceMat = new THREE.MeshStandardMaterial({
+      map: createKmMarkerTexture('台2', kmNum, '#0b84a5'),
+      roughness: 0.75,
+    });
+    const materials = [kmSideMat, kmSideMat, kmSideMat, kmSideMat, faceMat, faceMat];
+    const stone = new THREE.Mesh(kmStoneGeo, materials);
+    stone.position
+      .copy(s.position)
+      .addScaledVector(s.right, -(ROAD_HALF_WIDTH + 1.15))
+      .addScaledVector(s.normal, 0.5);
+    stone.lookAt(stone.position.clone().addScaledVector(s.tangent, -5));
+    stone.castShadow = true;
+    group.add(stone);
+  }
+
+  // 3. Occasional Yellow Chevron Signs on sharper coastal curves (inland/outer)
+  const chevronRightMat = new THREE.MeshStandardMaterial({
+    map: createChevronTexture(true),
+    roughness: 0.4,
+    metalness: 0.1,
+  });
+  const chevronLeftMat = new THREE.MeshStandardMaterial({
+    map: createChevronTexture(false),
+    roughness: 0.4,
+    metalness: 0.1,
+  });
+  const chevronBoardGeo = new THREE.BoxGeometry(0.68, 0.68, 0.06);
+  let lastChev = -20;
+  for (let i = 0; i < n; i++) {
+    const s = samples[i];
+    if (s.coastalSector === 'boardwalk') continue;
+    const absCurv = Math.abs(s.curvature);
+    if (absCurv > 0.0115 && i - lastChev >= 16) {
+      lastChev = i;
+      const outerSide = s.curvature > 0 ? 1 : -1;
+      const signGroup = new THREE.Group();
+      signGroup.position
+        .copy(s.position)
+        .addScaledVector(s.right, outerSide * (ROAD_HALF_WIDTH + 0.95));
+      signGroup.lookAt(signGroup.position.clone().addScaledVector(s.tangent, -5));
+
+      const pole = new THREE.Mesh(signPoleGeo, poleMat);
+      pole.position.y = 1.05;
+      signGroup.add(pole);
+
+      const board = new THREE.Mesh(
+        chevronBoardGeo,
+        s.curvature < 0 ? chevronRightMat : chevronLeftMat
+      );
+      board.position.y = 1.8;
+      signGroup.add(board);
+      group.add(signGroup);
+    }
+  }
+
+  // 4. Seaside Railing Reflectors (InstancedMesh)
+  const reflStep = 9;
+  const reflCount = Math.floor(n / reflStep);
+  const reflGeo = new THREE.BoxGeometry(0.07, 0.12, 0.05);
+  const reflMat = new THREE.MeshStandardMaterial({
+    color: 0xffd166,
+    emissive: 0xffb703,
+    emissiveIntensity: 0.6,
+    roughness: 0.25,
+  });
+  const reflectors = new THREE.InstancedMesh(reflGeo, reflMat, reflCount);
+  const dummy = new THREE.Object3D();
+  let rIdx = 0;
+  for (let i = 0; i < n && rIdx < reflCount; i += reflStep) {
+    const s = samples[i];
+    dummy.position
+      .copy(s.position)
+      .addScaledVector(s.right, ROAD_HALF_WIDTH + 0.34)
+      .addScaledVector(s.normal, s.coastalSector === 'boardwalk' ? 1.04 : 0.92);
+    dummy.up.copy(s.normal);
+    dummy.lookAt(
+      dummy.position.x + s.tangent.x,
+      dummy.position.y + s.tangent.y,
+      dummy.position.z + s.tangent.z
+    );
+    dummy.updateMatrix();
+    reflectors.setMatrixAt(rIdx++, dummy.matrix);
+  }
+  reflectors.instanceMatrix.needsUpdate = true;
+  group.add(reflectors);
+
+  // 5. Scenic Wooden Overlook Benches on Boardwalk & Cove Overlook shoulders
+  const benchWoodMat = new THREE.MeshStandardMaterial({ color: 0x6b472b, roughness: 0.85 });
+  const benchSeatGeo = new THREE.BoxGeometry(1.8, 0.1, 0.55);
+  const benchBackGeo = new THREE.BoxGeometry(1.8, 0.45, 0.08);
+  const benchLegGeo = new THREE.BoxGeometry(0.1, 0.48, 0.45);
+
+  for (let i = 60; i < n; i += 190) {
+    const s = samples[i];
+    if (s.coastalSector !== 'boardwalk' && s.coastalSector !== 'cove_overlook') continue;
+
+    const bench = new THREE.Group();
+    bench.position
+      .copy(s.position)
+      .addScaledVector(s.right, -(ROAD_HALF_WIDTH + 1.65));
+    // Face the ocean (+right)
+    bench.lookAt(bench.position.clone().addScaledVector(s.right, 5));
+
+    const seat = new THREE.Mesh(benchSeatGeo, benchWoodMat);
+    seat.position.y = 0.48;
+    seat.castShadow = true;
+    bench.add(seat);
+
+    const back = new THREE.Mesh(benchBackGeo, benchWoodMat);
+    back.position.set(0, 0.78, -0.22);
+    back.rotation.x = -0.15;
+    bench.add(back);
+
+    const legL = new THREE.Mesh(benchLegGeo, poleMat);
+    legL.position.set(-0.7, 0.24, 0);
+    const legR = new THREE.Mesh(benchLegGeo, poleMat);
+    legR.position.set(0.7, 0.24, 0);
+    bench.add(legL, legR);
+
+    group.add(bench);
+  }
+
+  return group;
+}
+
+/**
+ * Iconic Taiwanese Route 9 (北宜公路) roadside props.
+ */
+function buildRoute9Props(track: TrackData): THREE.Group {
   const group = new THREE.Group();
   group.name = 'TaiwaneseRoadProps';
 
   const { samples } = track;
   const n = samples.length;
 
-  // Shared materials & geometries
   const poleMat = new THREE.MeshStandardMaterial({
     color: 0x8f99a1,
     roughness: 0.45,
@@ -228,7 +455,6 @@ export function buildRoadsideProps(track: TrackData): THREE.Group {
   const mirrorLensGeo = new THREE.SphereGeometry(0.4, 14, 10, 0, Math.PI * 2, 0, Math.PI * 0.42);
   mirrorLensGeo.rotateX(Math.PI / 2);
 
-  // 1. Chevron warning signs & Orange convex mirrors on curves
   let lastMirrorSample = -30;
   let lastChevronSample = -10;
 
@@ -237,10 +463,8 @@ export function buildRoadsideProps(track: TrackData): THREE.Group {
     const absCurv = Math.abs(s.curvature);
     if (absCurv < 0.0085) continue;
 
-    // Outer side of turn: curvature > 0 is left turn => outer side is right (+1)
     const outerSide = s.curvature > 0 ? 1 : -1;
 
-    // Yellow/black chevron warning signs spaced along curves
     if (i - lastChevronSample >= 8) {
       lastChevronSample = i;
       const signGroup = new THREE.Group();
@@ -248,7 +472,6 @@ export function buildRoadsideProps(track: TrackData): THREE.Group {
         .copy(s.position)
         .addScaledVector(s.right, outerSide * (ROAD_HALF_WIDTH + 0.95));
 
-      // Face oncoming traffic (-tangent)
       const faceTarget = signGroup.position.clone().addScaledVector(s.tangent, -5);
       signGroup.lookAt(faceTarget);
 
@@ -267,7 +490,6 @@ export function buildRoadsideProps(track: TrackData): THREE.Group {
       group.add(signGroup);
     }
 
-    // Iconic Taiwanese orange convex mirror at sharp hairpin apexes
     if (absCurv > 0.0145 && i - lastMirrorSample >= 36) {
       lastMirrorSample = i;
       const mirrorGroup = new THREE.Group();
@@ -275,7 +497,6 @@ export function buildRoadsideProps(track: TrackData): THREE.Group {
         .copy(s.position)
         .addScaledVector(s.right, outerSide * (ROAD_HALF_WIDTH + 1.15));
 
-      // Angle slightly toward approaching cars
       const faceTarget = mirrorGroup.position
         .clone()
         .addScaledVector(s.tangent, -8)
@@ -300,7 +521,7 @@ export function buildRoadsideProps(track: TrackData): THREE.Group {
     }
   }
 
-  // 2. Taiwanese Route 9 Kilometer Stone Markers (台9線里程碑)
+  // Taiwanese Route 9 Kilometer Stone Markers
   const kmStoneGeo = new THREE.BoxGeometry(0.42, 1.05, 0.22);
   const kmSideMat = new THREE.MeshStandardMaterial({ color: 0xd8dfe4, roughness: 0.85 });
   const kmCount = 16;
@@ -311,7 +532,7 @@ export function buildRoadsideProps(track: TrackData): THREE.Group {
     const s = samples[idx];
     const kmNum = `${32 + k}K`;
     const faceMat = new THREE.MeshStandardMaterial({
-      map: createKmMarkerTexture(kmNum),
+      map: createKmMarkerTexture('台9', kmNum, '#1956b3'),
       roughness: 0.75,
     });
     const materials = [kmSideMat, kmSideMat, kmSideMat, kmSideMat, faceMat, faceMat];
@@ -327,7 +548,7 @@ export function buildRoadsideProps(track: TrackData): THREE.Group {
     group.add(stone);
   }
 
-  // 3. Guardrail Reflectors (InstancedMesh, glowing amber tabs)
+  // Guardrail Reflectors
   const reflStep = 6;
   const reflCount = Math.floor(n / reflStep) * 2;
   const reflGeo = new THREE.BoxGeometry(0.08, 0.14, 0.06);
@@ -362,7 +583,7 @@ export function buildRoadsideProps(track: TrackData): THREE.Group {
   reflectors.instanceMatrix.needsUpdate = true;
   group.add(reflectors);
 
-  // 4. Taiwanese Taipower Utility Poles (黃黑斜紋電線桿) + Overhead Power Lines + Speed 40 / Winding Signs
+  // Taiwanese Taipower Utility Poles + Overhead Power Lines + Speed 40 / Winding Signs
   const utilStep = 24;
   const utilCount = Math.floor(n / utilStep);
   const utilPoleGeo = new THREE.CylinderGeometry(0.11, 0.16, 8.2, 8);
@@ -410,15 +631,9 @@ export function buildRoadsideProps(track: TrackData): THREE.Group {
     dummy.updateMatrix();
     utilArms.setMatrixAt(uIdx, dummy.matrix);
 
-    // Record cross-arm wire endpoints for overhead mountain power lines (Photo 2!)
-    poleTopLeftPts.push(
-      dummy.position.clone().addScaledVector(s.right, -0.68)
-    );
-    poleTopRightPts.push(
-      dummy.position.clone().addScaledVector(s.right, 0.68)
-    );
+    poleTopLeftPts.push(dummy.position.clone().addScaledVector(s.right, -0.68));
+    poleTopRightPts.push(dummy.position.clone().addScaledVector(s.right, 0.68));
 
-    // Mount iconic Taiwanese "Speed 40" + "Winding Road" signs on every 4th utility pole
     if (uIdx % 4 === 1) {
       const signPost = new THREE.Group();
       signPost.position
@@ -447,7 +662,6 @@ export function buildRoadsideProps(track: TrackData): THREE.Group {
   utilArms.instanceMatrix.needsUpdate = true;
   group.add(utilPoles, utilArms);
 
-  // Subtle catenary sagging overhead power lines connecting consecutive utility poles
   const wirePositions: number[] = [];
   const wireSag = 0.75;
   const wireSubSteps = 5;

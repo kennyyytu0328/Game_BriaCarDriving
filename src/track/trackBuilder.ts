@@ -1,11 +1,12 @@
 import * as THREE from 'three';
+import { ROUTE_CONFIGS } from './routeConfig';
 import { ROAD_HALF_WIDTH, ROAD_WIDTH, TrackData } from './trackData';
 
 /**
  * Generates a procedural Taiwanese mountain asphalt texture:
  * weathered dark gray tarmac, crisp white outer edge lines, and double yellow center lines.
  */
-function createRoadTexture(): THREE.CanvasTexture {
+function createRoadTexture(isCoastal: boolean): THREE.CanvasTexture {
   const width = 512;
   const height = 512;
   const canvas = document.createElement('canvas');
@@ -13,15 +14,16 @@ function createRoadTexture(): THREE.CanvasTexture {
   canvas.height = height;
   const ctx = canvas.getContext('2d')!;
 
-  // Base weathered asphalt
-  ctx.fillStyle = '#33383e';
+  // Base weathered asphalt (coastal tarmac is slightly sun-bleached warm grey)
+  ctx.fillStyle = isCoastal ? '#42484f' : '#33383e';
   ctx.fillRect(0, 0, width, height);
 
   // Subtle asphalt aggregate noise
   for (let i = 0; i < 9000; i++) {
     const x = Math.random() * width;
     const y = Math.random() * height;
-    const shade = 40 + Math.floor(Math.random() * 30);
+    const base = isCoastal ? 54 : 40;
+    const shade = base + Math.floor(Math.random() * 28);
     ctx.fillStyle = `rgb(${shade},${shade + 2},${shade + 5})`;
     ctx.fillRect(x, y, 2, 2);
   }
@@ -29,27 +31,34 @@ function createRoadTexture(): THREE.CanvasTexture {
   // Tire-track subtle darkening along each lane
   const leftLane = ctx.createLinearGradient(width * 0.14, 0, width * 0.42, 0);
   leftLane.addColorStop(0, 'rgba(0,0,0,0)');
-  leftLane.addColorStop(0.5, 'rgba(12,14,18,0.22)');
+  leftLane.addColorStop(0.5, 'rgba(12,14,18,0.18)');
   leftLane.addColorStop(1, 'rgba(0,0,0,0)');
   ctx.fillStyle = leftLane;
   ctx.fillRect(width * 0.14, 0, width * 0.28, height);
 
   const rightLane = ctx.createLinearGradient(width * 0.58, 0, width * 0.86, 0);
   rightLane.addColorStop(0, 'rgba(0,0,0,0)');
-  rightLane.addColorStop(0.5, 'rgba(12,14,18,0.22)');
+  rightLane.addColorStop(0.5, 'rgba(12,14,18,0.18)');
   rightLane.addColorStop(1, 'rgba(0,0,0,0)');
   ctx.fillStyle = rightLane;
   ctx.fillRect(width * 0.58, 0, width * 0.28, height);
 
-  // White shoulder edge lines (10cm-15cm scale)
-  ctx.fillStyle = '#e5e9ed';
+  // Crisp white shoulder edge lines
+  ctx.fillStyle = '#eef2f5';
   ctx.fillRect(width * 0.045, 0, width * 0.022, height);
   ctx.fillRect(width * 0.933, 0, width * 0.022, height);
 
-  // Taiwanese double solid yellow center lines
-  ctx.fillStyle = '#f2b705';
-  ctx.fillRect(width * 0.474, 0, width * 0.018, height);
-  ctx.fillRect(width * 0.508, 0, width * 0.018, height);
+  if (isCoastal) {
+    // Coastal highway white dashed center line (Photos 2 & 3)
+    ctx.fillStyle = '#f2f5f7';
+    ctx.fillRect(width * 0.488, height * 0.08, width * 0.024, height * 0.36);
+    ctx.fillRect(width * 0.488, height * 0.58, width * 0.024, height * 0.36);
+  } else {
+    // Taiwanese Route 9 double solid yellow center lines
+    ctx.fillStyle = '#f2b705';
+    ctx.fillRect(width * 0.474, 0, width * 0.018, height);
+    ctx.fillRect(width * 0.508, 0, width * 0.018, height);
+  }
 
   const tex = new THREE.CanvasTexture(canvas);
   tex.wrapS = THREE.ClampToEdgeWrapping;
@@ -59,13 +68,59 @@ function createRoadTexture(): THREE.CanvasTexture {
   return tex;
 }
 
-function createStartBannerTexture(): THREE.CanvasTexture {
+/**
+ * Light sunlit concrete/boardwalk deck texture for the Coastal Beach Bikeway sector (Photo 4).
+ */
+function createBoardwalkTexture(): THREE.CanvasTexture {
+  const width = 512;
+  const height = 512;
+  const canvas = document.createElement('canvas');
+  canvas.width = width;
+  canvas.height = height;
+  const ctx = canvas.getContext('2d')!;
+
+  ctx.fillStyle = '#cfc7b8';
+  ctx.fillRect(0, 0, width, height);
+
+  for (let i = 0; i < 6000; i++) {
+    const x = Math.random() * width;
+    const y = Math.random() * height;
+    const shade = 188 + Math.floor(Math.random() * 26);
+    ctx.fillStyle = `rgb(${shade},${shade - 6},${shade - 16})`;
+    ctx.fillRect(x, y, 2, 2);
+  }
+
+  // Subtle expansion joints across the concrete bikeway slab
+  ctx.fillStyle = 'rgba(95, 86, 72, 0.35)';
+  for (let y = 0; y < height; y += 128) {
+    ctx.fillRect(0, y, width, 4);
+  }
+
+  // Soft dark timber edge curb strips
+  ctx.fillStyle = '#5c402c';
+  ctx.fillRect(0, 0, width * 0.04, height);
+  ctx.fillRect(width * 0.96, 0, width * 0.04, height);
+
+  // Subtle center bikeway lane dash
+  ctx.fillStyle = 'rgba(255, 255, 255, 0.65)';
+  ctx.fillRect(width * 0.492, height * 0.1, width * 0.016, height * 0.32);
+  ctx.fillRect(width * 0.492, height * 0.6, width * 0.016, height * 0.32);
+
+  const tex = new THREE.CanvasTexture(canvas);
+  tex.wrapS = THREE.ClampToEdgeWrapping;
+  tex.wrapT = THREE.RepeatWrapping;
+  tex.anisotropy = 8;
+  tex.colorSpace = THREE.SRGBColorSpace;
+  return tex;
+}
+
+function createStartBannerTexture(title: string, bgColor: string): THREE.CanvasTexture {
   const canvas = document.createElement('canvas');
   canvas.width = 512;
   canvas.height = 128;
   const ctx = canvas.getContext('2d')!;
 
-  ctx.fillStyle = '#143b73';
+  ctx.fillStyle = bgColor;
   ctx.fillRect(0, 0, 512, 128);
 
   // Checkered top/bottom border
@@ -77,10 +132,10 @@ function createStartBannerTexture(): THREE.CanvasTexture {
   }
 
   ctx.fillStyle = '#ffffff';
-  ctx.font = 'bold 40px "Segoe UI", sans-serif';
+  ctx.font = 'bold 34px "Segoe UI", sans-serif';
   ctx.textAlign = 'center';
   ctx.textBaseline = 'middle';
-  ctx.fillText('台9線  TAI-9 START', 256, 66);
+  ctx.fillText(title, 256, 66);
 
   const tex = new THREE.CanvasTexture(canvas);
   tex.colorSpace = THREE.SRGBColorSpace;
@@ -88,17 +143,20 @@ function createStartBannerTexture(): THREE.CanvasTexture {
 }
 
 export function buildTrackMeshes(track: TrackData): THREE.Group {
+  const isCoastal = track.routeId === 'coastal';
+  const cfg = ROUTE_CONFIGS[track.routeId];
   const group = new THREE.Group();
-  group.name = 'Route9Track';
+  group.name = isCoastal ? 'CoastalSunshineTrack' : 'Route9Track';
 
   const { samples, totalLength } = track;
   const n = samples.length;
 
-  // 1. Road Surface Mesh (ribbon with subtle curb shoulder skirt)
+  // 1. Road Surface Mesh (ribbon with curb shoulder skirt)
   const roadPositions: number[] = [];
   const roadNormals: number[] = [];
   const roadUvs: number[] = [];
-  const roadIndices: number[] = [];
+  const asphaltIndices: number[] = [];
+  const boardwalkIndices: number[] = [];
 
   const skirtPositions: number[] = [];
   const skirtNormals: number[] = [];
@@ -164,31 +222,53 @@ export function buildTrackMeshes(track: TrackData): THREE.Group {
 
     if (i < n) {
       const base = i * 2;
-      roadIndices.push(base, base + 1, base + 2, base + 1, base + 3, base + 2);
+      const targetIndices =
+        isCoastal && s.coastalSector === 'boardwalk' ? boardwalkIndices : asphaltIndices;
+      targetIndices.push(base, base + 1, base + 2, base + 1, base + 3, base + 2);
 
       const sBase = i * 4;
-      // Left retaining wall
       skirtIndices.push(sBase, sBase + 4, sBase + 1, sBase + 1, sBase + 4, sBase + 5);
-      // Right retaining wall
       skirtIndices.push(sBase + 2, sBase + 3, sBase + 6, sBase + 3, sBase + 7, sBase + 6);
     }
   }
 
-  const roadGeo = new THREE.BufferGeometry();
-  roadGeo.setAttribute('position', new THREE.Float32BufferAttribute(roadPositions, 3));
-  roadGeo.setAttribute('normal', new THREE.Float32BufferAttribute(roadNormals, 3));
-  roadGeo.setAttribute('uv', new THREE.Float32BufferAttribute(roadUvs, 2));
-  roadGeo.setIndex(roadIndices);
+  const posAttr = new THREE.Float32BufferAttribute(roadPositions, 3);
+  const normAttr = new THREE.Float32BufferAttribute(roadNormals, 3);
+  const uvAttr = new THREE.Float32BufferAttribute(roadUvs, 2);
 
-  const roadMat = new THREE.MeshStandardMaterial({
-    map: createRoadTexture(),
-    roughness: 0.85,
-    metalness: 0.05,
-  });
+  if (asphaltIndices.length > 0) {
+    const roadGeo = new THREE.BufferGeometry();
+    roadGeo.setAttribute('position', posAttr);
+    roadGeo.setAttribute('normal', normAttr);
+    roadGeo.setAttribute('uv', uvAttr);
+    roadGeo.setIndex(asphaltIndices);
 
-  const roadMesh = new THREE.Mesh(roadGeo, roadMat);
-  roadMesh.receiveShadow = true;
-  group.add(roadMesh);
+    const roadMat = new THREE.MeshStandardMaterial({
+      map: createRoadTexture(isCoastal),
+      roughness: 0.85,
+      metalness: 0.05,
+    });
+    const roadMesh = new THREE.Mesh(roadGeo, roadMat);
+    roadMesh.receiveShadow = true;
+    group.add(roadMesh);
+  }
+
+  if (boardwalkIndices.length > 0) {
+    const bwGeo = new THREE.BufferGeometry();
+    bwGeo.setAttribute('position', posAttr.clone());
+    bwGeo.setAttribute('normal', normAttr.clone());
+    bwGeo.setAttribute('uv', uvAttr.clone());
+    bwGeo.setIndex(boardwalkIndices);
+
+    const bwMat = new THREE.MeshStandardMaterial({
+      map: createBoardwalkTexture(),
+      roughness: 0.88,
+      metalness: 0.02,
+    });
+    const bwMesh = new THREE.Mesh(bwGeo, bwMat);
+    bwMesh.receiveShadow = true;
+    group.add(bwMesh);
+  }
 
   const skirtGeo = new THREE.BufferGeometry();
   skirtGeo.setAttribute('position', new THREE.Float32BufferAttribute(skirtPositions, 3));
@@ -196,7 +276,7 @@ export function buildTrackMeshes(track: TrackData): THREE.Group {
   skirtGeo.setIndex(skirtIndices);
 
   const skirtMat = new THREE.MeshStandardMaterial({
-    color: 0x5b6166,
+    color: isCoastal ? 0x7b7870 : 0x5b6166,
     roughness: 0.95,
     metalness: 0.02,
   });
@@ -204,7 +284,60 @@ export function buildTrackMeshes(track: TrackData): THREE.Group {
   skirtMesh.receiveShadow = true;
   group.add(skirtMesh);
 
-  // 2. Metal W-Beam Guardrails (both sides, ribbon mesh + instanced posts)
+  // 2. Guardrails / Coastal Railings
+  if (isCoastal) {
+    buildCoastalRailings(track, group);
+  } else {
+    buildMountainGuardrails(track, group);
+  }
+
+  // 3. Start / Finish Gantry at sample 0
+  const startSample = samples[0];
+  const gantry = new THREE.Group();
+  gantry.position.copy(startSample.position);
+  const lookTarget = startSample.position.clone().add(startSample.tangent);
+  gantry.up.copy(startSample.normal);
+  gantry.lookAt(lookTarget);
+
+  const pillarGeo = new THREE.CylinderGeometry(0.22, 0.26, 6.2, 8);
+  const pillarMat = new THREE.MeshStandardMaterial({
+    color: isCoastal ? 0xeaf4fa : 0xd9e0e6,
+    roughness: 0.4,
+    metalness: 0.55,
+  });
+
+  const leftPillar = new THREE.Mesh(pillarGeo, pillarMat);
+  leftPillar.position.set(-ROAD_HALF_WIDTH - 0.8, 3.1, 0);
+  leftPillar.castShadow = true;
+  gantry.add(leftPillar);
+
+  const rightPillar = new THREE.Mesh(pillarGeo, pillarMat);
+  rightPillar.position.set(ROAD_HALF_WIDTH + 0.8, 3.1, 0);
+  rightPillar.castShadow = true;
+  gantry.add(rightPillar);
+
+  const bannerGeo = new THREE.BoxGeometry(ROAD_WIDTH + 2.2, 1.35, 0.35);
+  const bannerMat = new THREE.MeshStandardMaterial({
+    map: createStartBannerTexture(cfg.bannerTitle, cfg.badgeColor),
+    roughness: 0.45,
+    metalness: 0.15,
+  });
+  const banner = new THREE.Mesh(bannerGeo, bannerMat);
+  banner.position.set(0, 5.6, 0);
+  banner.castShadow = true;
+  gantry.add(banner);
+
+  group.add(gantry);
+
+  return group;
+}
+
+/**
+ * Standard Taiwanese W-Beam metal guardrails for Route 9 mountain pass.
+ */
+function buildMountainGuardrails(track: TrackData, group: THREE.Group): void {
+  const { samples } = track;
+  const n = samples.length;
   const railOffset = ROAD_HALF_WIDTH + 0.35;
   const railBottom = 0.42;
   const railTop = 0.78;
@@ -228,7 +361,6 @@ export function buildTrackMeshes(track: TrackData): THREE.Group {
         .addScaledVector(s.normal, railTop);
 
       railPositions.push(p0.x, p0.y, p0.z, p1.x, p1.y, p1.z);
-      // Inward facing normal
       railNormals.push(
         -side * s.right.x,
         -side * s.right.y,
@@ -266,7 +398,6 @@ export function buildTrackMeshes(track: TrackData): THREE.Group {
   railMesh.receiveShadow = true;
   group.add(railMesh);
 
-  // Guardrail vertical support posts (InstancedMesh)
   const postStep = 3;
   const postCount = Math.floor(n / postStep) * 2;
   const postGeo = new THREE.BoxGeometry(0.12, 0.85, 0.12);
@@ -300,44 +431,175 @@ export function buildTrackMeshes(track: TrackData): THREE.Group {
   }
   posts.instanceMatrix.needsUpdate = true;
   group.add(posts);
+}
 
-  // 3. Start / Finish Gantry at sample 0
-  const startSample = samples[0];
-  const gantry = new THREE.Group();
-  gantry.position.copy(startSample.position);
-  const lookTarget = startSample.position.clone().add(startSample.tangent);
-  gantry.up.copy(startSample.normal);
-  gantry.lookAt(lookTarget);
+/**
+ * Coastal Sunshine Railings:
+ * - Sector 1 (boardwalk, Photo 4): Warm dark-brown timber railings on both sides
+ * - Sectors 2-4 (Photos 1, 2, 3): Open twin-bar slim steel cable/railings on the ocean side (+1)
+ *   so the sea, surf, and bay views stay completely unobstructed!
+ */
+function buildCoastalRailings(track: TrackData, group: THREE.Group): void {
+  const { samples } = track;
+  const n = samples.length;
+  const railOffset = ROAD_HALF_WIDTH + 0.32;
 
-  const pillarGeo = new THREE.CylinderGeometry(0.22, 0.26, 6.2, 8);
-  const pillarMat = new THREE.MeshStandardMaterial({
-    color: 0xd9e0e6,
-    roughness: 0.4,
-    metalness: 0.6,
-  });
+  const woodPos: number[] = [];
+  const woodNorm: number[] = [];
+  const woodIdx: number[] = [];
 
-  const leftPillar = new THREE.Mesh(pillarGeo, pillarMat);
-  leftPillar.position.set(-ROAD_HALF_WIDTH - 0.8, 3.1, 0);
-  leftPillar.castShadow = true;
-  gantry.add(leftPillar);
+  const steelPos: number[] = [];
+  const steelNorm: number[] = [];
+  const steelIdx: number[] = [];
 
-  const rightPillar = new THREE.Mesh(pillarGeo, pillarMat);
-  rightPillar.position.set(ROAD_HALF_WIDTH + 0.8, 3.1, 0);
-  rightPillar.castShadow = true;
-  gantry.add(rightPillar);
+  const p0 = new THREE.Vector3();
+  const p1 = new THREE.Vector3();
 
-  const bannerGeo = new THREE.BoxGeometry(ROAD_WIDTH + 2.2, 1.35, 0.35);
-  const bannerMat = new THREE.MeshStandardMaterial({
-    map: createStartBannerTexture(),
-    roughness: 0.45,
-    metalness: 0.15,
-  });
-  const banner = new THREE.Mesh(bannerGeo, bannerMat);
-  banner.position.set(0, 5.6, 0);
-  banner.castShadow = true;
-  gantry.add(banner);
+  function addRibbonBand(
+    targetPos: number[],
+    targetNorm: number[],
+    targetIdx: number[],
+    side: number,
+    yLow: number,
+    yHigh: number,
+    predicate: (idx: number) => boolean
+  ): void {
+    const baseVert = targetPos.length / 3;
+    for (let i = 0; i <= n; i++) {
+      const s = samples[i % n];
+      p0.copy(s.position)
+        .addScaledVector(s.right, side * railOffset)
+        .addScaledVector(s.normal, yLow);
+      p1.copy(s.position)
+        .addScaledVector(s.right, side * railOffset)
+        .addScaledVector(s.normal, yHigh);
+      targetPos.push(p0.x, p0.y, p0.z, p1.x, p1.y, p1.z);
+      targetNorm.push(
+        -side * s.right.x,
+        -side * s.right.y,
+        -side * s.right.z,
+        -side * s.right.x,
+        -side * s.right.y,
+        -side * s.right.z
+      );
+      if (i < n && predicate(i)) {
+        const b = baseVert + i * 2;
+        if (side > 0) {
+          targetIdx.push(b, b + 1, b + 2, b + 1, b + 3, b + 2);
+        } else {
+          targetIdx.push(b, b + 2, b + 1, b + 1, b + 2, b + 3);
+        }
+      }
+    }
+  }
 
-  group.add(gantry);
+  // Timber railings (top + mid bar) on both sides of the boardwalk sector (Photo 4)
+  for (const side of [-1, 1]) {
+    addRibbonBand(woodPos, woodNorm, woodIdx, side, 0.86, 1.0, (i) => samples[i].coastalSector === 'boardwalk');
+    addRibbonBand(woodPos, woodNorm, woodIdx, side, 0.44, 0.54, (i) => samples[i].coastalSector === 'boardwalk');
+  }
 
-  return group;
+  // Open slim twin steel cables/rails on the ocean side (+1) of coastal cliff sectors (Photos 2 & 3)
+  addRibbonBand(steelPos, steelNorm, steelIdx, 1, 0.78, 0.86, (i) => samples[i].coastalSector !== 'boardwalk');
+  addRibbonBand(steelPos, steelNorm, steelIdx, 1, 0.44, 0.51, (i) => samples[i].coastalSector !== 'boardwalk');
+
+  if (woodIdx.length > 0) {
+    const geo = new THREE.BufferGeometry();
+    geo.setAttribute('position', new THREE.Float32BufferAttribute(woodPos, 3));
+    geo.setAttribute('normal', new THREE.Float32BufferAttribute(woodNorm, 3));
+    geo.setIndex(woodIdx);
+    const mat = new THREE.MeshStandardMaterial({
+      color: 0x4f3524,
+      roughness: 0.86,
+      metalness: 0.04,
+      side: THREE.DoubleSide,
+    });
+    const mesh = new THREE.Mesh(geo, mat);
+    mesh.castShadow = true;
+    mesh.receiveShadow = true;
+    group.add(mesh);
+  }
+
+  if (steelIdx.length > 0) {
+    const geo = new THREE.BufferGeometry();
+    geo.setAttribute('position', new THREE.Float32BufferAttribute(steelPos, 3));
+    geo.setAttribute('normal', new THREE.Float32BufferAttribute(steelNorm, 3));
+    geo.setIndex(steelIdx);
+    const mat = new THREE.MeshStandardMaterial({
+      color: 0xd0d9e0,
+      roughness: 0.36,
+      metalness: 0.7,
+      side: THREE.DoubleSide,
+    });
+    const mesh = new THREE.Mesh(geo, mat);
+    mesh.castShadow = true;
+    group.add(mesh);
+  }
+
+  // Instanced posts (timber posts for boardwalk, slim steel posts for coastal highway)
+  const woodPostTransforms: { pos: THREE.Vector3; up: THREE.Vector3; target: THREE.Vector3 }[] = [];
+  const steelPostTransforms: { pos: THREE.Vector3; up: THREE.Vector3; target: THREE.Vector3 }[] = [];
+
+  for (let i = 0; i < n; i += 3) {
+    const s = samples[i];
+    if (s.coastalSector === 'boardwalk') {
+      for (const side of [-1, 1]) {
+        const pos = s.position
+          .clone()
+          .addScaledVector(s.right, side * (railOffset + 0.05))
+          .addScaledVector(s.normal, 0.5);
+        woodPostTransforms.push({
+          pos,
+          up: s.normal.clone(),
+          target: pos.clone().add(s.tangent),
+        });
+      }
+    } else {
+      const pos = s.position
+        .clone()
+        .addScaledVector(s.right, railOffset + 0.05)
+        .addScaledVector(s.normal, 0.45);
+      steelPostTransforms.push({
+        pos,
+        up: s.normal.clone(),
+        target: pos.clone().add(s.tangent),
+      });
+    }
+  }
+
+  const dummy = new THREE.Object3D();
+
+  if (woodPostTransforms.length > 0) {
+    const geo = new THREE.BoxGeometry(0.14, 1.02, 0.14);
+    const mat = new THREE.MeshStandardMaterial({ color: 0x452d1e, roughness: 0.9 });
+    const mesh = new THREE.InstancedMesh(geo, mat, woodPostTransforms.length);
+    mesh.castShadow = true;
+    for (let i = 0; i < woodPostTransforms.length; i++) {
+      const item = woodPostTransforms[i];
+      dummy.position.copy(item.pos);
+      dummy.up.copy(item.up);
+      dummy.lookAt(item.target);
+      dummy.updateMatrix();
+      mesh.setMatrixAt(i, dummy.matrix);
+    }
+    mesh.instanceMatrix.needsUpdate = true;
+    group.add(mesh);
+  }
+
+  if (steelPostTransforms.length > 0) {
+    const geo = new THREE.CylinderGeometry(0.05, 0.055, 0.92, 6);
+    const mat = new THREE.MeshStandardMaterial({ color: 0x9aa4ad, roughness: 0.45, metalness: 0.65 });
+    const mesh = new THREE.InstancedMesh(geo, mat, steelPostTransforms.length);
+    mesh.castShadow = true;
+    for (let i = 0; i < steelPostTransforms.length; i++) {
+      const item = steelPostTransforms[i];
+      dummy.position.copy(item.pos);
+      dummy.up.copy(item.up);
+      dummy.lookAt(item.target);
+      dummy.updateMatrix();
+      mesh.setMatrixAt(i, dummy.matrix);
+    }
+    mesh.instanceMatrix.needsUpdate = true;
+    group.add(mesh);
+  }
 }

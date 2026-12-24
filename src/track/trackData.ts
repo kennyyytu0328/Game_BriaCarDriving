@@ -1,8 +1,11 @@
 import * as THREE from 'three';
+import { RouteId } from './routeConfig';
 
 export const ROAD_WIDTH = 12.0;
 export const ROAD_HALF_WIDTH = ROAD_WIDTH * 0.5;
 export const TRACK_SAMPLES = 2200;
+
+export type CoastalSectorType = 'boardwalk' | 'surf_cliff' | 'cove_overlook' | 'sunlit_cliff';
 
 export interface TrackSample {
   index: number;
@@ -14,6 +17,10 @@ export interface TrackSample {
   normal: THREE.Vector3;
   curvature: number;
   bankAngle: number;
+  /** For coastal route: +1 = ocean on right side, -1 = ocean on left, 0 = mountain route */
+  seaSide: number;
+  /** For coastal route: semantic scenic sector for railings, terrain & props */
+  coastalSector: CoastalSectorType;
 }
 
 export interface ClosestTrackResult {
@@ -32,9 +39,14 @@ export interface TrackClearanceXZ {
   dist: number;
   nearestY: number;
   nearestCurv: number;
+  /** Signed lateral offset from road centerline along sample.right (+ = right/sea side on coastal) */
+  signedLateral: number;
+  nearestT: number;
+  coastalSector: CoastalSectorType;
 }
 
 export interface TrackData {
+  routeId: RouteId;
   curve: THREE.CatmullRomCurve3;
   samples: TrackSample[];
   totalLength: number;
@@ -109,8 +121,67 @@ function buildRoute9ControlPoints(): THREE.Vector3[] {
   return raw.map(([x, y, z]) => new THREE.Vector3(x, y, z));
 }
 
-export function createTrackData(): TrackData {
-  const controlPoints = buildRoute9ControlPoints();
+/**
+ * Tai-2 Coastal Sunshine Pass (台2線・陽光海岸單車道) closed coastal peninsula loop (~3.9 km).
+ * Counter-clockwise loop around a scenic coastal headland so the RIGHT side (+right)
+ * ALWAYS faces the open panoramic ocean, sandy beach, surf coves & sea stacks!
+ *
+ * Sector 1 (t: 0.00 - 0.19): 陽光沙灘木棧道 (Beach Boardwalk, Photo 4)
+ * Sector 2 (t: 0.19 - 0.45): 碧海浪花懸崖彎道 (Azure Surf Headlands, Photo 2)
+ * Sector 3 (t: 0.45 - 0.72): 翠灣岬角高台展望 (Emerald Cove Overlook, Photo 3)
+ * Sector 4 (t: 0.72 - 1.00): 金色陽光斷崖巡航 (Golden Sunlit Cliff Cruise, Photo 1)
+ */
+function buildCoastalControlPoints(): THREE.Vector3[] {
+  const raw: [number, number, number][] = [
+    // Sector 1: Sunny Beach Boardwalk (heading -Z, ocean on right +X, gentle y=3.6..5.5m)
+    [0, 3.6, 0],
+    [6, 3.6, -120],
+    [18, 3.8, -245],
+    [8, 4.0, -370],
+    [-12, 4.8, -495],
+
+    // Sector 2: Azure Surf Headland S-Curves (Photo 2 — grassy bluffs, open ocean & tetrapods)
+    [-55, 8.5, -620],
+    [-145, 13.5, -725],
+    [-265, 16.5, -790],
+    [-390, 18.0, -755],
+    [-500, 21.5, -830],
+    [-625, 25.5, -855],
+
+    // Sector 3: Emerald Cove Overlook Ridge (Photo 3 — climbs to 52m overlooking a turquoise bay)
+    [-750, 32.0, -795],
+    [-845, 40.5, -695],
+    [-855, 48.0, -565],
+    [-765, 52.0, -455], // Indented bay overlook!
+    [-685, 50.0, -345], // Deep turquoise cove view to the right (-X)
+    [-755, 46.0, -225],
+    [-855, 41.5, -110],
+    [-870, 36.0, 25],
+
+    // Sector 4: Golden Sunlit Coastal Cliff Downhill (Photo 1 — facing sun shimmer over sea)
+    [-800, 30.5, 145],
+    [-685, 25.0, 215],
+    [-545, 20.5, 200],
+    [-415, 16.5, 235],
+    [-285, 12.5, 205],
+    [-165, 8.5, 185],
+    [-65, 5.5, 145],
+    [-12, 4.0, 80],
+  ];
+
+  return raw.map(([x, y, z]) => new THREE.Vector3(x, y, z));
+}
+
+function getCoastalSectorForT(t: number): CoastalSectorType {
+  if (t < 0.17 || t > 0.96) return 'boardwalk';
+  if (t < 0.44) return 'surf_cliff';
+  if (t < 0.72) return 'cove_overlook';
+  return 'sunlit_cliff';
+}
+
+export function createTrackData(routeId: RouteId = 'tai9'): TrackData {
+  const controlPoints =
+    routeId === 'coastal' ? buildCoastalControlPoints() : buildRoute9ControlPoints();
   const curve = new THREE.CatmullRomCurve3(controlPoints, true, 'catmullrom', 0.45);
   const totalLength = curve.getLength();
 
@@ -154,20 +225,22 @@ export function createTrackData(): TrackData {
     if (i > 0) {
       accumDist += rawPositions[i].distanceTo(rawPositions[i - 1]);
     }
+    const t = i / TRACK_SAMPLES;
     const pos = rawPositions[i];
     const tangent = rawTangents[i];
     const flatRight = new THREE.Vector3().crossVectors(tangent, worldUp).normalize();
     const flatNormal = new THREE.Vector3().crossVectors(flatRight, tangent).normalize();
 
     const curv = smoothCurvature[i];
-    const bankAngle = THREE.MathUtils.clamp(curv * 4.5, -0.14, 0.14);
+    const maxBank = routeId === 'coastal' ? 0.08 : 0.14;
+    const bankAngle = THREE.MathUtils.clamp(curv * 4.2, -maxBank, maxBank);
 
     const right = flatRight.clone().applyAxisAngle(tangent, bankAngle).normalize();
     const normal = flatNormal.clone().applyAxisAngle(tangent, bankAngle).normalize();
 
     samples.push({
       index: i,
-      t: i / TRACK_SAMPLES,
+      t,
       distance: accumDist,
       position: pos,
       tangent,
@@ -175,6 +248,8 @@ export function createTrackData(): TrackData {
       normal,
       curvature: curv,
       bankAngle,
+      seaSide: routeId === 'coastal' ? 1 : 0,
+      coastalSector: getCoastalSectorForT(t),
     });
   }
 
@@ -200,7 +275,14 @@ export function createTrackData(): TrackData {
     idx: number,
     x: number,
     z: number
-  ): { distSq: number; y: number; curv: number } {
+  ): {
+    distSq: number;
+    y: number;
+    curv: number;
+    signedLateral: number;
+    t: number;
+    sector: CoastalSectorType;
+  } {
     const sA = samples[idx];
     const sB = samples[(idx + 1) % TRACK_SAMPLES];
     const ax = sA.position.x;
@@ -208,18 +290,26 @@ export function createTrackData(): TrackData {
     const abx = sB.position.x - ax;
     const abz = sB.position.z - az;
     const lenSq = abx * abx + abz * abz;
-    const t =
+    const frac =
       lenSq > 1e-6
         ? THREE.MathUtils.clamp(((x - ax) * abx + (z - az) * abz) / lenSq, 0, 1)
         : 0;
-    const px = ax + abx * t;
-    const pz = az + abz * t;
+    const px = ax + abx * frac;
+    const pz = az + abz * frac;
     const dx = x - px;
     const dz = z - pz;
+    const rx = THREE.MathUtils.lerp(sA.right.x, sB.right.x, frac);
+    const rz = THREE.MathUtils.lerp(sA.right.z, sB.right.z, frac);
+    const rLen = Math.hypot(rx, rz) || 1;
+    const signedLateral = (dx * rx + dz * rz) / rLen;
+
     return {
       distSq: dx * dx + dz * dz,
-      y: THREE.MathUtils.lerp(sA.position.y, sB.position.y, t),
-      curv: THREE.MathUtils.lerp(sA.curvature, sB.curvature, t),
+      y: THREE.MathUtils.lerp(sA.position.y, sB.position.y, frac),
+      curv: THREE.MathUtils.lerp(sA.curvature, sB.curvature, frac),
+      signedLateral,
+      t: (idx + frac) / TRACK_SAMPLES,
+      sector: sA.coastalSector,
     };
   }
 
@@ -230,9 +320,12 @@ export function createTrackData(): TrackData {
     let bestDistSq = Infinity;
     let bestY = 12;
     let bestCurv = 0;
+    let bestLat = 0;
+    let bestT = 0;
+    let bestSector: CoastalSectorType = 'surf_cliff';
 
     // Expand search ring until we hit at least one track bucket (fast O(1) near track)
-    for (let ring = 0; ring <= 8; ring++) {
+    for (let ring = 0; ring <= 10; ring++) {
       let foundInRing = false;
       for (let ox = -ring; ox <= ring; ox++) {
         for (let oz = -ring; oz <= ring; oz++) {
@@ -246,11 +339,13 @@ export function createTrackData(): TrackData {
               bestDistSq = res.distSq;
               bestY = res.y;
               bestCurv = res.curv;
+              bestLat = res.signedLateral;
+              bestT = res.t;
+              bestSector = res.sector;
             }
           }
         }
       }
-      // Once found, also check one more ring to guarantee no closer edge-straddling segment
       if (foundInRing && bestDistSq < ((ring + 1) * cellSize) ** 2) {
         const nextRing = ring + 1;
         for (let ox = -nextRing; ox <= nextRing; ox++) {
@@ -264,6 +359,9 @@ export function createTrackData(): TrackData {
                 bestDistSq = res.distSq;
                 bestY = res.y;
                 bestCurv = res.curv;
+                bestLat = res.signedLateral;
+                bestT = res.t;
+                bestSector = res.sector;
               }
             }
           }
@@ -272,7 +370,6 @@ export function createTrackData(): TrackData {
       }
     }
 
-    // Fallback full scan if far outside normal search rings
     if (bestDistSq === Infinity) {
       for (let i = 0; i < TRACK_SAMPLES; i += 4) {
         const res = evalSegmentXZ(i, x, z);
@@ -280,6 +377,9 @@ export function createTrackData(): TrackData {
           bestDistSq = res.distSq;
           bestY = res.y;
           bestCurv = res.curv;
+          bestLat = res.signedLateral;
+          bestT = res.t;
+          bestSector = res.sector;
         }
       }
     }
@@ -287,6 +387,9 @@ export function createTrackData(): TrackData {
     out.dist = Math.sqrt(bestDistSq);
     out.nearestY = bestY;
     out.nearestCurv = bestCurv;
+    out.signedLateral = bestLat;
+    out.nearestT = bestT;
+    out.coastalSector = bestSector;
   }
 
   // Scratch vectors for findClosest (avoiding per-frame allocation)
@@ -414,6 +517,7 @@ export function createTrackData(): TrackData {
   }
 
   return {
+    routeId,
     curve,
     samples,
     totalLength,

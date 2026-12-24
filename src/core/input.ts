@@ -8,6 +8,8 @@ export interface InputState {
   cycleBgmPressed: boolean;
   toggleVehiclePressed: boolean;
   toggleBikePosePressed: boolean;
+  toggleRoutePressed: boolean;
+  toggleLightPressed: boolean;
 }
 
 export class InputManager {
@@ -24,6 +26,8 @@ export class InputManager {
   private cycleBgmQueued = false;
   private toggleVehicleQueued = false;
   private toggleBikePoseQueued = false;
+  private toggleRouteQueued = false;
+  private toggleLightQueued = false;
   private steerSmoothed = 0;
 
   public readonly state: InputState = {
@@ -36,6 +40,8 @@ export class InputManager {
     cycleBgmPressed: false,
     toggleVehiclePressed: false,
     toggleBikePosePressed: false,
+    toggleRoutePressed: false,
+    toggleLightPressed: false,
   };
 
   constructor() {
@@ -70,6 +76,12 @@ export class InputManager {
     }
     if (code === 'KeyP' && !e.repeat) {
       this.toggleBikePoseQueued = true;
+    }
+    if (code === 'KeyT' && !e.repeat) {
+      this.toggleRouteQueued = true;
+    }
+    if (code === 'KeyL' && !e.repeat) {
+      this.toggleLightQueued = true;
     }
     this.keys.add(code);
   };
@@ -143,11 +155,15 @@ export class InputManager {
     this.state.cycleBgmPressed = this.cycleBgmQueued;
     this.state.toggleVehiclePressed = this.toggleVehicleQueued;
     this.state.toggleBikePosePressed = this.toggleBikePoseQueued;
+    this.state.toggleRoutePressed = this.toggleRouteQueued;
+    this.state.toggleLightPressed = this.toggleLightQueued;
     this.resetQueued = false;
     this.toggleColorQueued = false;
     this.cycleBgmQueued = false;
     this.toggleVehicleQueued = false;
     this.toggleBikePoseQueued = false;
+    this.toggleRouteQueued = false;
+    this.toggleLightQueued = false;
 
     return this.state;
   }

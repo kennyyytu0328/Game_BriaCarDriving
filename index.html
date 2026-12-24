@@ -755,10 +755,10 @@
           <div class="panel info-panel">
             <div class="info-top-row">
               <div class="title-badge">
-                <div class="route-shield">台9</div>
+                <div id="route-shield" class="route-shield">台9</div>
                 <div>
-                  <div class="route-name">北宜公路・九彎十八拐</div>
-                  <div class="route-sub">Tai-9 Drift: Bei-Yi Mountain Pass</div>
+                  <div id="route-name" class="route-name">北宜公路・九彎十八拐</div>
+                  <div id="route-sub" class="route-sub">Tai-9 Drift: Bei-Yi Mountain Pass</div>
                 </div>
               </div>
               <div class="timer-grid">
@@ -771,6 +771,9 @@
               </div>
             </div>
             <div class="hud-actions">
+              <button id="btn-route" class="hud-btn" type="button">
+                路線: 北宜台9<span class="kb-only"> (T)</span>
+              </button>
               <button id="btn-vehicle" class="hud-btn" type="button">
                 座駕: Bria<span class="kb-only"> (V)</span>
               </button>
@@ -778,6 +781,9 @@
                 ⚙
               </button>
               <div id="hud-drawer" class="hud-drawer">
+                <button id="btn-light" class="hud-btn" type="button" style="display: none">
+                  陽光: 晴空藍天<span class="kb-only"> (L)</span>
+                </button>
                 <button id="btn-pose" class="hud-btn" type="button" style="display: none">
                   騎姿: 自動 (坐/搖/趴)<span class="kb-only"> (P)</span>
                 </button>
@@ -797,14 +803,15 @@
 
           <div class="panel minimap-wrap">
             <canvas id="minimap" width="156" height="156"></canvas>
-            <div class="minimap-caption">ROUTE 9 HAIRPINS</div>
+            <div id="minimap-caption" class="minimap-caption">ROUTE 9 HAIRPINS</div>
           </div>
         </div>
 
         <div class="hud-bottom">
           <div class="panel controls-hint">
-            <kbd>WASD</kbd>/<kbd>↑↓←→</kbd> 操控 &nbsp; <kbd>Space</kbd> 甩尾 &nbsp; <kbd>V</kbd> 座駕 &nbsp;
-            <kbd>P</kbd> 騎姿 &nbsp; <kbd>C</kbd> 塗裝 &nbsp; <kbd>M</kbd> BGM &nbsp; <kbd>R</kbd> 重置
+            <kbd>WASD</kbd>/<kbd>↑↓←→</kbd> 操控 &nbsp; <kbd>Space</kbd> 甩尾 &nbsp; <kbd>T</kbd> 路線 &nbsp;
+            <kbd>L</kbd> 陽光 &nbsp; <kbd>V</kbd> 座駕 &nbsp; <kbd>P</kbd> 騎姿 &nbsp; <kbd>C</kbd> 塗裝 &nbsp;
+            <kbd>M</kbd> BGM &nbsp; <kbd>R</kbd> 重置
           </div>
 
           <div id="speedo-panel" class="panel">

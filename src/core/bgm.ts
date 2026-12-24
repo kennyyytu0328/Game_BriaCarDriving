@@ -7,7 +7,7 @@
  * 2. "MISTY SYNTHWAVE" (122 BPM) — melodic dawn-pass outrun synth, warm chords & pulsing bass
  */
 
-export type BgmTrackId = 'eurobeat' | 'synthwave' | 'off';
+export type BgmTrackId = 'eurobeat' | 'synthwave' | 'coastal' | 'off';
 
 interface TrackDefinition {
   id: Exclude<BgmTrackId, 'off'>;
@@ -105,9 +105,55 @@ const SYNTHWAVE_TRACK: TrackDefinition = {
   ],
 };
 
+// =========================================================================
+// TRACK 3: "COASTAL BREEZE" (C Major, 116 BPM: Fmaj7 -> G6 -> Em7 -> Am7)
+// Bright, sunny seaside cycling city-pop / tropical breeze groove!
+// =========================================================================
+const COASTAL_BREEZE_TRACK: TrackDefinition = {
+  id: 'coastal',
+  label: 'Coastal Breeze',
+  bpm: 116,
+  // Bouncy sunlit bassline
+  bass: [
+    // Bar 1: Fmaj7
+    41, 0, 0, 41, 0, 0, 48, 0, 41, 0, 45, 0, 48, 0, 45, 0,
+    // Bar 2: G6
+    43, 0, 0, 43, 0, 0, 50, 0, 43, 0, 47, 0, 50, 0, 47, 0,
+    // Bar 3: Em7
+    40, 0, 0, 40, 0, 0, 47, 0, 40, 0, 43, 0, 47, 0, 43, 0,
+    // Bar 4: Am7 -> G
+    45, 0, 0, 45, 0, 0, 52, 0, 45, 0, 48, 0, 43, 0, 47, 0,
+  ],
+  // Sparkling sunlit coastal melody
+  lead: [
+    // Bar 1 (Fmaj7)
+    76, 0, 79, 0, 81, 0, 79, 76, 0, 72, 74, 0, 76, 0, 0, 0,
+    // Bar 2 (G6)
+    74, 0, 76, 0, 79, 0, 76, 74, 0, 71, 72, 0, 74, 0, 0, 0,
+    // Bar 3 (Em7)
+    76, 0, 79, 0, 83, 0, 81, 79, 0, 76, 79, 0, 74, 0, 76, 0,
+    // Bar 4 (Am7)
+    72, 0, 76, 0, 79, 0, 76, 0, 74, 0, 72, 0, 74, 0, 0, 0,
+  ],
+  // Airy major-7th arpeggio shimmer
+  arp: [
+    65, 69, 72, 76, 72, 69, 65, 69, 65, 69, 72, 76, 79, 76, 72, 69,
+    67, 71, 74, 76, 74, 71, 67, 71, 67, 71, 74, 79, 76, 74, 71, 67,
+    64, 67, 71, 74, 71, 67, 64, 67, 64, 67, 71, 76, 74, 71, 67, 64,
+    69, 72, 76, 79, 76, 72, 69, 72, 67, 71, 74, 79, 76, 74, 71, 67,
+  ],
+  chords: [
+    [65, 69, 72, 76], // Fmaj7
+    [67, 71, 74, 76], // G6
+    [64, 67, 71, 74], // Em7
+    [69, 72, 76, 79], // Am7
+  ],
+};
+
 const TRACK_MAP: Record<Exclude<BgmTrackId, 'off'>, TrackDefinition> = {
   eurobeat: EUROBEAT_TRACK,
   synthwave: SYNTHWAVE_TRACK,
+  coastal: COASTAL_BREEZE_TRACK,
 };
 
 export class BgmSynth {
@@ -157,7 +203,7 @@ export class BgmSynth {
   }
 
   public cycleTrack(): BgmTrackId {
-    const order: BgmTrackId[] = ['eurobeat', 'synthwave', 'off'];
+    const order: BgmTrackId[] = ['eurobeat', 'synthwave', 'coastal', 'off'];
     const nextIdx = (order.indexOf(this.trackId) + 1) % order.length;
     this.setTrack(order[nextIdx]);
     return this.trackId;

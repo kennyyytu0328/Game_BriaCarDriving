@@ -4,6 +4,7 @@ import { BikeRig, createGiantRoadBikeRig } from './bikeModel';
 import { CarModelOptions, CarRig, createFoxtronBriaRig } from './carModel';
 import { CarState, VehicleType } from './carPhysics';
 import { createMgHsRig } from './mgHsModel';
+import { createSportScooterRig, ScooterRig } from './scooterModel';
 
 export const BRIA_COLORS = {
   SAGE_MINT: 0xa7c4b5, // 實車照鼠尾草薄荷綠（預設）
@@ -35,11 +36,13 @@ export class CarVisualController {
   public readonly rig: CarRig;
   public readonly mgHsRig: CarRig;
   public readonly bikeRig: BikeRig;
+  public readonly scooterRig: ScooterRig;
 
   private activeVehicle: VehicleType = 'bria';
   private isBriaWhite = false;
   private isMgHsWhite = false;
   private isBikeAltTheme = false;
+  private isScooterWhite = false;
 
   private glbOverrideGroup: THREE.Group | null = null;
   private glbFrontWheels: THREE.Object3D[] = [];
@@ -54,6 +57,7 @@ export class CarVisualController {
     new THREE.Vector3(0.89, 0.08, 1.38),
   ];
   private readonly bikeRearWheelOffset = new THREE.Vector3(0, 0.06, 0.53);
+  private readonly scooterRearWheelOffset = new THREE.Vector3(0, 0.07, 0.66);
 
   // Smoke / dust particle pool (world space)
   private readonly smokeGroup = new THREE.Group();
@@ -91,6 +95,11 @@ export class CarVisualController {
     this.bikeRig = createGiantRoadBikeRig();
     this.bikeRig.root.visible = false;
     scene.add(this.bikeRig.root);
+
+    // 4. Yamaha Sport Scooter + Rider (hidden until switched via Key V)
+    this.scooterRig = createSportScooterRig();
+    this.scooterRig.root.visible = false;
+    scene.add(this.scooterRig.root);
 
     // Initialize smoke/dust particle pool
     this.smokeGroup.name = 'TireSmoke';
@@ -144,6 +153,7 @@ export class CarVisualController {
   public getVehicleLabel(): string {
     if (this.activeVehicle === 'mghs') return 'MG HS';
     if (this.activeVehicle === 'bike') return 'GIANT 公路車';
+    if (this.activeVehicle === 'scooter') return 'YAMAHA 機車';
     return 'Foxtron Bria';
   }
 
@@ -152,10 +162,26 @@ export class CarVisualController {
     this.rig.root.visible = type === 'bria';
     this.mgHsRig.root.visible = type === 'mghs';
     this.bikeRig.root.visible = type === 'bike';
+    this.scooterRig.root.visible = type === 'scooter';
+  }
+
+  public clearEffects(): void {
+    this.tmpDummy.scale.set(0, 0, 0);
+    this.tmpDummy.updateMatrix();
+    for (let i = 0; i < this.maxSkidMarks; i++) {
+      this.skidMesh.setMatrixAt(i, this.tmpDummy.matrix);
+    }
+    this.skidMesh.instanceMatrix.needsUpdate = true;
+    this.skidCursor = 0;
+    for (let i = 0; i < this.smokePool.length; i++) {
+      const p = this.smokePool[i];
+      p.active = false;
+      p.mesh.visible = false;
+    }
   }
 
   public toggleVehicle(): VehicleType {
-    const order: VehicleType[] = ['bria', 'mghs', 'bike'];
+    const order: VehicleType[] = ['bria', 'mghs', 'bike', 'scooter'];
     const next = order[(order.indexOf(this.activeVehicle) + 1) % order.length];
     this.setVehicleType(next);
     return next;
@@ -165,6 +191,11 @@ export class CarVisualController {
    * Toggle paint/team theme for whichever vehicle is currently active (bound to Key C).
    */
   public togglePaintColor(): string {
+    if (this.activeVehicle === 'scooter') {
+      this.isScooterWhite = !this.isScooterWhite;
+      this.scooterRig.setThemeColor(this.isScooterWhite);
+      return this.isScooterWhite ? 'YAMAHA 珍珠白' : 'YAMAHA 消光黑灰';
+    }
     if (this.activeVehicle === 'bike') {
       this.isBikeAltTheme = !this.isBikeAltTheme;
       this.bikeRig.setThemeColor(this.isBikeAltTheme);
@@ -293,6 +324,11 @@ export class CarVisualController {
         state.leanAngle,
         state.activeBikePose
       );
+    } else if (state.vehicleType === 'scooter') {
+      this.scooterRig.root.position.copy(state.position);
+      this.scooterRig.root.quaternion.copy(state.quaternion);
+      this.scooterRig.setBrakeIntensity(brakeIntensity);
+      this.scooterRig.updateAnimation(dt, state.speed, state.steerAngle, state.leanAngle);
     } else if (state.vehicleType === 'mghs') {
       this.updateCarRig(this.mgHsRig, dt, state, 0.375, brakeIntensity);
     } else {
@@ -318,16 +354,19 @@ export class CarVisualController {
 
   private updateDriftEffects(dt: number, state: CarState): void {
     const isBike = state.vehicleType === 'bike';
-    const minEffectSpeed = isBike ? 6.5 : 8.0;
+    const isScooter = state.vehicleType === 'scooter';
+    const isTwoWheeler = isBike || isScooter;
+    const minEffectSpeed = isTwoWheeler ? 6.5 : 8.0;
     const carOffsets =
       state.vehicleType === 'mghs' ? this.mgHsRearWheelOffsets : this.briaRearWheelOffsets;
+    const twoWheelOffset = isScooter ? this.scooterRearWheelOffset : this.bikeRearWheelOffset;
 
     if (state.isDrifting && state.speedAbs > minEffectSpeed) {
       this.smokeSpawnTimer += dt;
       if (this.smokeSpawnTimer >= 0.035) {
         this.smokeSpawnTimer = 0;
-        if (isBike) {
-          this.spawnSmoke(this.bikeRearWheelOffset, state, 0.72);
+        if (isTwoWheeler) {
+          this.spawnSmoke(twoWheelOffset, state, isScooter ? 0.85 : 0.72);
         } else {
           for (let w = 0; w < 2; w++) {
             this.spawnSmoke(carOffsets[w], state, 1.0);
@@ -338,8 +377,8 @@ export class CarVisualController {
       this.skidTimer += dt;
       if (this.skidTimer >= 0.025) {
         this.skidTimer = 0;
-        if (isBike) {
-          this.stampSkidMark(this.bikeRearWheelOffset, state, 0.35);
+        if (isTwoWheeler) {
+          this.stampSkidMark(twoWheelOffset, state, isScooter ? 0.52 : 0.35);
         } else {
           for (let w = 0; w < 2; w++) {
             this.stampSkidMark(carOffsets[w], state, 1.0);

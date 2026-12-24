@@ -2,11 +2,20 @@ import * as THREE from 'three';
 import { AudioEngine } from './core/audio';
 import { CameraRig } from './core/cameraRig';
 import { InputManager } from './core/input';
+import { buildCoastalOcean, CoastalOceanHandle } from './environment/ocean';
 import { buildRoadsideProps } from './environment/props';
-import { buildMountainVegetation } from './environment/vegetation';
-import { buildMountainTerrain } from './track/terrain';
+import { createProceduralSky } from './environment/sky';
+import { buildVegetation } from './environment/vegetation';
+import {
+  ATMOSPHERE_PRESETS,
+  COASTAL_LIGHT_LABELS,
+  CoastalLightMode,
+  ROUTE_CONFIGS,
+  RouteId,
+} from './track/routeConfig';
+import { buildTerrain } from './track/terrain';
 import { buildTrackMeshes } from './track/trackBuilder';
-import { createTrackData } from './track/trackData';
+import { createTrackData, TrackData } from './track/trackData';
 import { HudController } from './ui/hud';
 import { BIKE_POSE_LABELS } from './vehicle/bikeModel';
 import { CarVisualController } from './vehicle/carEffects';
@@ -19,6 +28,21 @@ declare global {
       options?: { targetLength?: number; rotateY?: number }
     ) => Promise<void>;
   }
+}
+
+function disposeObjectTree(root: THREE.Object3D): void {
+  root.traverse((obj) => {
+    const mesh = obj as THREE.Mesh;
+    if (mesh.geometry) {
+      mesh.geometry.dispose();
+    }
+    const mat = mesh.material;
+    if (Array.isArray(mat)) {
+      mat.forEach((m) => m.dispose());
+    } else if (mat) {
+      mat.dispose();
+    }
+  });
 }
 
 function initGame(): void {
@@ -37,34 +61,11 @@ function initGame(): void {
   renderer.toneMapping = THREE.ACESFilmicToneMapping;
   renderer.toneMappingExposure = 1.08;
 
-  // 2. Scene, Sunlit Mountain Sky & Authentic Bei-Yi Mountain Mist
+  // 2. Scene, Procedural Cloud & Sun-Scattering Sky Dome & Lighting
   const scene = new THREE.Scene();
-  const fogColor = 0x9ab0bf;
-  scene.background = new THREE.Color(fogColor);
-  scene.fog = new THREE.FogExp2(fogColor, 0.0052);
+  const proceduralSky = createProceduralSky();
+  scene.add(proceduralSky.mesh);
 
-  // Subtle gradient sky dome (bright blue mountain sky fading into misty horizon clouds)
-  const skyCanvas = document.createElement('canvas');
-  skyCanvas.width = 4;
-  skyCanvas.height = 256;
-  const skyCtx = skyCanvas.getContext('2d')!;
-  const skyGrad = skyCtx.createLinearGradient(0, 0, 0, 256);
-  skyGrad.addColorStop(0.0, '#2c76b8');
-  skyGrad.addColorStop(0.32, '#6ca9d9');
-  skyGrad.addColorStop(0.54, '#bdd0dd');
-  skyGrad.addColorStop(0.65, '#9ab0bf');
-  skyGrad.addColorStop(1.0, '#7c92a1');
-  skyCtx.fillStyle = skyGrad;
-  skyCtx.fillRect(0, 0, 4, 256);
-  const skyTex = new THREE.CanvasTexture(skyCanvas);
-  skyTex.colorSpace = THREE.SRGBColorSpace;
-  const skyDome = new THREE.Mesh(
-    new THREE.SphereGeometry(360, 20, 14),
-    new THREE.MeshBasicMaterial({ map: skyTex, side: THREE.BackSide, fog: false, depthWrite: false })
-  );
-  scene.add(skyDome);
-
-  // Warm Taiwanese Mountain Sun + Forest Bounce Lighting
   const ambientLight = new THREE.AmbientLight(0xc4d4dc, 0.42);
   scene.add(ambientLight);
 
@@ -76,8 +77,8 @@ function initGame(): void {
   sunLight.castShadow = true;
   sunLight.shadow.mapSize.set(2048, 2048);
   sunLight.shadow.camera.near = 10;
-  sunLight.shadow.camera.far = 220;
-  const shadowExtent = 54;
+  sunLight.shadow.camera.far = 260;
+  const shadowExtent = 58;
   sunLight.shadow.camera.left = -shadowExtent;
   sunLight.shadow.camera.right = shadowExtent;
   sunLight.shadow.camera.top = shadowExtent;
@@ -86,21 +87,78 @@ function initGame(): void {
   scene.add(sunLight);
   scene.add(sunLight.target);
 
-  // 3. Track, Terrain, Roadside Props & Lush Subtropical Forest
-  const track = createTrackData();
-  const terrain = buildMountainTerrain(track);
-  scene.add(buildTrackMeshes(track));
-  scene.add(terrain.mesh);
-  scene.add(buildRoadsideProps(track));
-  scene.add(buildMountainVegetation(track, terrain));
+  const sunOffset = new THREE.Vector3(48, 72, 36);
 
-  // 4. Vehicle Physics, Foxtron Bria Model (default white) & Chase Camera
+  // 3. Dynamic World Container (Route Track, Terrain, Ocean, Props, Vegetation)
+  let currentRouteId: RouteId = 'tai9';
+  let coastalLightMode: CoastalLightMode = 'sunny';
+  let track: TrackData = createTrackData(currentRouteId);
+  let worldGroup: THREE.Group | null = null;
+  let coastalOcean: CoastalOceanHandle | null = null;
+
+  function applyAtmosphere(routeId: RouteId, lightMode: CoastalLightMode): void {
+    const presetKey =
+      routeId === 'tai9'
+        ? 'tai9'
+        : lightMode === 'sunset'
+          ? 'coastal_sunset'
+          : 'coastal_sunny';
+    const preset = ATMOSPHERE_PRESETS[presetKey];
+
+    proceduralSky.setAtmosphere(routeId, lightMode);
+
+    scene.background = new THREE.Color(preset.fogColor);
+    scene.fog = new THREE.FogExp2(preset.fogColor, preset.fogDensity);
+
+    ambientLight.color.setHex(preset.ambientColor);
+    ambientLight.intensity = preset.ambientIntensity;
+    hemiLight.color.setHex(preset.hemiSkyColor);
+    hemiLight.groundColor.setHex(preset.hemiGroundColor);
+    hemiLight.intensity = preset.hemiIntensity;
+    sunLight.color.setHex(preset.sunColor);
+    sunLight.intensity = preset.sunIntensity;
+    sunOffset.set(preset.sunOffset[0], preset.sunOffset[1], preset.sunOffset[2]);
+    renderer.toneMappingExposure = preset.exposure;
+
+    if (coastalOcean && routeId === 'coastal') {
+      coastalOcean.setLightMode(lightMode);
+    }
+  }
+
+  function rebuildWorld(nextTrack: TrackData): void {
+    if (worldGroup) {
+      scene.remove(worldGroup);
+      disposeObjectTree(worldGroup);
+      worldGroup = null;
+    }
+    coastalOcean = null;
+
+    const group = new THREE.Group();
+    group.name = `World_${nextTrack.routeId}`;
+    const terrain = buildTerrain(nextTrack);
+    group.add(buildTrackMeshes(nextTrack));
+    group.add(terrain.mesh);
+    group.add(buildRoadsideProps(nextTrack));
+    group.add(buildVegetation(nextTrack, terrain));
+
+    if (nextTrack.routeId === 'coastal') {
+      coastalOcean = buildCoastalOcean(nextTrack, terrain, coastalLightMode);
+      group.add(coastalOcean.group);
+    }
+
+    worldGroup = group;
+    scene.add(group);
+  }
+
+  rebuildWorld(track);
+  applyAtmosphere(currentRouteId, coastalLightMode);
+
+  // 4. Vehicle Physics, Visuals & Chase Camera
   const carPhysics = new CarPhysics(track);
   const carVisual = new CarVisualController(scene);
   const cameraRig = new CameraRig(window.innerWidth / window.innerHeight, window.innerHeight);
   cameraRig.snapToCar(carPhysics.state);
 
-  // Reserved drop-in GLB replacement hook (accessible in console or future asset loader)
   window.loadBriaGlbOverride = (url, options) => carVisual.loadBriaGlbOverride(url, options);
 
   // 5. Input, Audio & HUD
@@ -108,7 +166,6 @@ function initGame(): void {
   const audioEngine = new AudioEngine();
   const hud = new HudController(track);
 
-  // Unlock Web Audio on first gesture
   const unlockAudio = () => audioEngine.unlock();
   window.addEventListener('keydown', unlockAudio, { once: true });
   window.addEventListener('pointerdown', unlockAudio, { once: true });
@@ -126,8 +183,22 @@ function initGame(): void {
     });
   }
 
+  const routeBtn = document.getElementById('btn-route') as HTMLButtonElement | null;
+  const lightBtn = document.getElementById('btn-light') as HTMLButtonElement | null;
   const vehicleBtn = document.getElementById('btn-vehicle') as HTMLButtonElement | null;
   const poseBtn = document.getElementById('btn-pose') as HTMLButtonElement | null;
+  const bgmBtn = document.getElementById('btn-bgm') as HTMLButtonElement | null;
+
+  const syncRouteButtons = () => {
+    if (routeBtn) {
+      routeBtn.innerHTML = `路線: ${ROUTE_CONFIGS[currentRouteId].shortLabel}<span class="kb-only"> (T)</span>`;
+    }
+    if (lightBtn) {
+      lightBtn.style.display = currentRouteId === 'coastal' ? '' : 'none';
+      lightBtn.innerHTML = `陽光: ${COASTAL_LIGHT_LABELS[coastalLightMode]}<span class="kb-only"> (L)</span>`;
+    }
+  };
+
   const syncPoseButton = () => {
     if (!poseBtn) return;
     const isBike = carVisual.getVehicleType() === 'bike';
@@ -138,18 +209,55 @@ function initGame(): void {
     }
   };
 
-  const switchVehicle = () => {
-    const nextType = carVisual.toggleVehicle();
-    carPhysics.setVehicleType(nextType);
+  const syncVehicleButton = () => {
     if (vehicleBtn) {
       vehicleBtn.innerHTML = `座駕: ${carVisual.getVehicleLabel()}<span class="kb-only"> (V)</span>`;
     }
     syncPoseButton();
+  };
+
+  const syncBgmButton = () => {
+    if (bgmBtn) {
+      bgmBtn.innerHTML = `BGM: ${audioEngine.bgm.getTrackLabel()}<span class="kb-only"> (M)</span>`;
+    }
+  };
+
+  const switchRoute = () => {
+    currentRouteId = currentRouteId === 'tai9' ? 'coastal' : 'tai9';
+    track = createTrackData(currentRouteId);
+    rebuildWorld(track);
+    applyAtmosphere(currentRouteId, coastalLightMode);
+
+    const cfg = ROUTE_CONFIGS[currentRouteId];
+    carVisual.clearEffects();
+    carVisual.setVehicleType(cfg.defaultVehicle);
+    carPhysics.setVehicleType(cfg.defaultVehicle);
+    carPhysics.resetToTrack(track, 0);
+    cameraRig.snapToCar(carPhysics.state);
+    hud.setTrack(track);
+    audioEngine.setRouteMode(currentRouteId);
+
+    syncRouteButtons();
+    syncVehicleButton();
+    syncBgmButton();
+    drawerEl?.classList.remove('open');
+    hud.showToast(`切換路線：${cfg.routeName}`, 2.2);
+  };
+
+  const toggleCoastalLight = () => {
+    if (currentRouteId !== 'coastal') return;
+    coastalLightMode = coastalLightMode === 'sunny' ? 'sunset' : 'sunny';
+    applyAtmosphere(currentRouteId, coastalLightMode);
+    syncRouteButtons();
+    hud.showToast(`陽光氛圍：${COASTAL_LIGHT_LABELS[coastalLightMode]}`, 1.6);
+  };
+
+  const switchVehicle = () => {
+    const nextType = carVisual.toggleVehicle();
+    carPhysics.setVehicleType(nextType);
+    syncVehicleButton();
     hud.showToast(`切換座駕：${carVisual.getVehicleLabel()}`, 1.6);
   };
-  if (vehicleBtn) {
-    vehicleBtn.addEventListener('click', switchVehicle);
-  }
 
   const cycleBikePose = () => {
     if (carVisual.getVehicleType() !== 'bike') return;
@@ -157,48 +265,38 @@ function initGame(): void {
     syncPoseButton();
     hud.showToast(`騎乘姿勢：${BIKE_POSE_LABELS[nextMode]}`, 1.6);
   };
-  if (poseBtn) {
-    poseBtn.addEventListener('click', cycleBikePose);
-  }
+
+  routeBtn?.addEventListener('click', switchRoute);
+  lightBtn?.addEventListener('click', toggleCoastalLight);
+  vehicleBtn?.addEventListener('click', switchVehicle);
+  poseBtn?.addEventListener('click', cycleBikePose);
 
   const paintBtn = document.getElementById('btn-paint') as HTMLButtonElement | null;
-  if (paintBtn) {
-    paintBtn.addEventListener('click', () => {
-      const paintLabel = carVisual.togglePaintColor();
-      hud.showToast(`塗裝切換：${paintLabel}`, 1.4);
-    });
-  }
+  paintBtn?.addEventListener('click', () => {
+    const paintLabel = carVisual.togglePaintColor();
+    hud.showToast(`塗裝切換：${paintLabel}`, 1.4);
+  });
 
-  const bgmBtn = document.getElementById('btn-bgm') as HTMLButtonElement | null;
-  const syncBgmButton = () => {
-    if (bgmBtn) {
-      bgmBtn.innerHTML = `BGM: ${audioEngine.bgm.getTrackLabel()}<span class="kb-only"> (M)</span>`;
-    }
-  };
-  if (bgmBtn) {
-    bgmBtn.addEventListener('click', () => {
-      audioEngine.cycleBgmTrack();
-      syncBgmButton();
-      hud.showToast(`BGM：${audioEngine.bgm.getTrackLabel()}`, 1.4);
-    });
-  }
+  bgmBtn?.addEventListener('click', () => {
+    audioEngine.cycleBgmTrack();
+    syncBgmButton();
+    hud.showToast(`BGM：${audioEngine.bgm.getTrackLabel()}`, 1.4);
+  });
 
   const audioBtn = document.getElementById('btn-audio') as HTMLButtonElement | null;
-  if (audioBtn) {
-    audioBtn.addEventListener('click', () => {
-      audioEngine.unlock();
-      const muted = audioEngine.toggleMute();
-      audioBtn.textContent = muted ? 'SFX: OFF' : 'SFX: ON';
-    });
-  }
+  audioBtn?.addEventListener('click', () => {
+    audioEngine.unlock();
+    const muted = audioEngine.toggleMute();
+    audioBtn.textContent = muted ? 'SFX: OFF' : 'SFX: ON';
+  });
 
   const resetBtn = document.getElementById('btn-reset') as HTMLButtonElement | null;
-  if (resetBtn) {
-    resetBtn.addEventListener('click', () => {
-      inputManager.triggerReset();
-      drawerEl?.classList.remove('open');
-    });
-  }
+  resetBtn?.addEventListener('click', () => {
+    inputManager.triggerReset();
+    drawerEl?.classList.remove('open');
+  });
+
+  syncRouteButtons();
 
   // Handle window resize
   window.addEventListener('resize', () => {
@@ -209,14 +307,15 @@ function initGame(): void {
   });
 
   // 6. Main 60 FPS Game Loop
-  const sunOffset = new THREE.Vector3(48, 72, 36);
   let lastTime = performance.now();
+  let elapsed = 0;
 
   function animate(now: number): void {
     requestAnimationFrame(animate);
 
     const dt = Math.min((now - lastTime) / 1000, 0.05);
     lastTime = now;
+    elapsed += dt;
 
     const input = inputManager.update(dt);
     if (input.resetPressed) {
@@ -224,6 +323,14 @@ function initGame(): void {
       cameraRig.snapToCar(carPhysics.state);
       hud.resetLap();
       hud.showToast('RESET TO START', 1.4);
+    }
+
+    if (input.toggleRoutePressed) {
+      switchRoute();
+    }
+
+    if (input.toggleLightPressed) {
+      toggleCoastalLight();
     }
 
     if (input.toggleColorPressed) {
@@ -255,8 +362,12 @@ function initGame(): void {
     audioEngine.update(dt, carPhysics.state);
     hud.update(dt, carPhysics.state, track);
 
-    // Keep directional shadow frustum & sky dome centered on player car
-    skyDome.position.copy(carPhysics.state.position);
+    if (coastalOcean) {
+      coastalOcean.update(elapsed, cameraRig.camera.position);
+    }
+
+    // Keep directional shadow frustum & procedural sky centered on player
+    proceduralSky.update(elapsed, carPhysics.state.position);
     sunLight.position.copy(carPhysics.state.position).add(sunOffset);
     sunLight.target.position.copy(carPhysics.state.position);
     sunLight.target.updateMatrixWorld();

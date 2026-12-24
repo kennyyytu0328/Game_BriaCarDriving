@@ -1,7 +1,6 @@
+import { ROUTE_CONFIGS } from '../track/routeConfig';
 import { TrackData } from '../track/trackData';
 import { CarState, PHYSICS } from '../vehicle/carPhysics';
-
-const BEST_LAP_STORAGE_KEY = 'tai9_drift_best_lap_ms';
 
 function formatTime(ms: number): string {
   const totalSec = ms / 1000;
@@ -24,9 +23,14 @@ export class HudController {
   private readonly driftMultEl = document.getElementById('drift-mult')!;
   private readonly totalDriftEl = document.getElementById('total-drift')!;
   private readonly toastEl = document.getElementById('checkpoint-toast')!;
+  private readonly routeShieldEl = document.getElementById('route-shield');
+  private readonly routeNameEl = document.getElementById('route-name');
+  private readonly routeSubEl = document.getElementById('route-sub');
+  private readonly minimapCaptionEl = document.getElementById('minimap-caption');
 
   private readonly minimapCanvas = document.getElementById('minimap') as HTMLCanvasElement;
   private readonly minimapCtx = this.minimapCanvas.getContext('2d')!;
+  private bestLapStorageKey = ROUTE_CONFIGS.tai9.bestLapStorageKey;
 
   // Minimap projection bounds
   private mapMinX = 0;
@@ -52,13 +56,34 @@ export class HudController {
   private driftGraceTimer = 0;
 
   constructor(track: TrackData) {
+    this.setTrack(track);
+  }
+
+  public setTrack(track: TrackData): void {
+    const cfg = ROUTE_CONFIGS[track.routeId];
+    this.bestLapStorageKey = cfg.bestLapStorageKey;
+    if (this.routeShieldEl) {
+      this.routeShieldEl.textContent = cfg.badgeText;
+      this.routeShieldEl.style.background = cfg.badgeColor;
+    }
+    if (this.routeNameEl) this.routeNameEl.textContent = cfg.routeName;
+    if (this.routeSubEl) this.routeSubEl.textContent = cfg.routeSub;
+    if (this.minimapCaptionEl) this.minimapCaptionEl.textContent = cfg.minimapCaption;
+
+    this.lap = 1;
+    this.lapCounterEl.textContent = '1';
+    this.bestLapMs = null;
+    this.bestTimeEl.textContent = '--:--.--';
+    this.totalDriftPts = 0;
+    this.totalDriftEl.textContent = 'DRIFT PTS: 0';
+    this.resetLap();
     this.loadBestLap();
     this.precomputeMinimap(track);
   }
 
   private loadBestLap(): void {
     try {
-      const stored = localStorage.getItem(BEST_LAP_STORAGE_KEY);
+      const stored = localStorage.getItem(this.bestLapStorageKey);
       if (stored) {
         const parsed = Number(stored);
         if (Number.isFinite(parsed) && parsed > 0) {
@@ -75,7 +100,7 @@ export class HudController {
     this.bestLapMs = ms;
     this.bestTimeEl.textContent = formatTime(ms);
     try {
-      localStorage.setItem(BEST_LAP_STORAGE_KEY, String(Math.round(ms)));
+      localStorage.setItem(this.bestLapStorageKey, String(Math.round(ms)));
     } catch {
       // Ignore storage errors
     }

@@ -1,3 +1,4 @@
+import { RouteId } from '../track/routeConfig';
 import { CarState, PHYSICS } from '../vehicle/carPhysics';
 import { BgmSynth, BgmTrackId } from './bgm';
 
@@ -23,6 +24,11 @@ export class AudioEngine {
 
   private windFilter: BiquadFilterNode | null = null;
   private windGain: GainNode | null = null;
+
+  private oceanFilter: BiquadFilterNode | null = null;
+  private oceanGain: GainNode | null = null;
+  private oceanWavePhase = 0;
+  private isCoastalRoute = false;
 
   private noiseBuffer: AudioBuffer | null = null;
   private sfxMuted = false;
@@ -150,6 +156,27 @@ export class AudioEngine {
     this.windFilter = windFilter;
     this.windGain = windGain;
 
+    // Coastal ocean wave surf ambience chain (gentle rolling lowpass filtered surf)
+    const oceanSource = ctx.createBufferSource();
+    oceanSource.buffer = buffer;
+    oceanSource.loop = true;
+
+    const oceanFilter = ctx.createBiquadFilter();
+    oceanFilter.type = 'lowpass';
+    oceanFilter.frequency.value = 340;
+    oceanFilter.Q.value = 0.85;
+
+    const oceanGain = ctx.createGain();
+    oceanGain.gain.value = 0;
+
+    oceanSource.connect(oceanFilter);
+    oceanFilter.connect(oceanGain);
+    oceanGain.connect(sfxBus);
+    oceanSource.start();
+
+    this.oceanFilter = oceanFilter;
+    this.oceanGain = oceanGain;
+
     // 3. Initialize procedural Touge BGM synthesizer on master bus
     this.bgm.init(ctx, master, buffer);
 
@@ -175,10 +202,35 @@ export class AudioEngine {
     return this.bgm.cycleTrack();
   }
 
+  public setRouteMode(routeId: RouteId): void {
+    this.isCoastalRoute = routeId === 'coastal';
+    if (!this.isCoastalRoute && this.ctx && this.oceanGain) {
+      this.oceanGain.gain.setTargetAtTime(0, this.ctx.currentTime, 0.25);
+    }
+    // Automatically pair sunny Coastal Breeze BGM when switching to coastal route (unless muted/off)
+    if (this.bgm.getTrackId() !== 'off') {
+      this.bgm.setTrack(this.isCoastalRoute ? 'coastal' : 'eurobeat');
+    }
+  }
+
   public update(dt: number, state: CarState): void {
     if (!this.started || !this.ctx) return;
     const now = this.ctx.currentTime;
     const isBike = state.vehicleType === 'bike';
+
+    // Gentle rolling coastal ocean surf ambience on the coastal route
+    if (this.oceanGain && this.oceanFilter) {
+      if (this.isCoastalRoute) {
+        this.oceanWavePhase += dt * 0.78; // ~8 second wave cycle
+        const swell = 0.5 + 0.5 * Math.sin(this.oceanWavePhase);
+        const swell2 = 0.5 + 0.5 * Math.sin(this.oceanWavePhase * 1.63 + 1.1);
+        const waveEnv = 0.14 + swell * 0.18 + swell2 * 0.08;
+        this.oceanGain.gain.setTargetAtTime(waveEnv, now, 0.15);
+        this.oceanFilter.frequency.setTargetAtTime(240 + swell * 460 + swell2 * 180, now, 0.15);
+      } else {
+        this.oceanGain.gain.setTargetAtTime(0, now, 0.2);
+      }
+    }
 
     if (isBike) {
       // Silence car engine rumble cleanly on road bike
@@ -232,15 +284,28 @@ export class AudioEngine {
       return;
     }
 
-    // Foxtron Bria / MG HS car audio (MG HS has slightly deeper sporty turbo-hybrid rumble!)
-    this.windGain?.gain.setTargetAtTime(0, now, 0.08);
-
+    // Foxtron Bria / MG HS / Yamaha 155cc Sport Scooter engine audio
+    const isScooter = state.vehicleType === 'scooter';
     const isMgHs = state.vehicleType === 'mghs';
-    const baseFreq = (isMgHs ? 40 : 46) + state.rpm * (isMgHs ? 142 : 158) + state.gear * 6;
-    this.engineOsc1?.frequency.setTargetAtTime(baseFreq, now, 0.04);
-    this.engineOsc2?.frequency.setTargetAtTime(baseFreq * 0.5, now, 0.04);
-    this.engineFilter?.frequency.setTargetAtTime(220 + state.rpm * (isMgHs ? 1150 : 1250), now, 0.05);
-    this.engineGain?.gain.setTargetAtTime(0.15 + state.rpm * 0.20, now, 0.06);
+
+    if (isScooter) {
+      // Punchy 155cc single-cylinder CVT scooter thrum + high-speed wind rush
+      const speedNorm = Math.min(1, state.speedAbs / PHYSICS.SCOOTER_MAX_SPEED);
+      const scooterFreq = 68 + state.rpm * 148;
+      this.engineOsc1?.frequency.setTargetAtTime(scooterFreq, now, 0.04);
+      this.engineOsc2?.frequency.setTargetAtTime(scooterFreq * 0.5, now, 0.04);
+      this.engineFilter?.frequency.setTargetAtTime(360 + state.rpm * 1550, now, 0.05);
+      this.engineGain?.gain.setTargetAtTime(0.14 + state.rpm * 0.22, now, 0.06);
+      this.windGain?.gain.setTargetAtTime(speedNorm * 0.24, now, 0.08);
+      this.windFilter?.frequency.setTargetAtTime(380 + speedNorm * 820, now, 0.08);
+    } else {
+      this.windGain?.gain.setTargetAtTime(0, now, 0.08);
+      const baseFreq = (isMgHs ? 40 : 46) + state.rpm * (isMgHs ? 142 : 158) + state.gear * 6;
+      this.engineOsc1?.frequency.setTargetAtTime(baseFreq, now, 0.04);
+      this.engineOsc2?.frequency.setTargetAtTime(baseFreq * 0.5, now, 0.04);
+      this.engineFilter?.frequency.setTargetAtTime(220 + state.rpm * (isMgHs ? 1150 : 1250), now, 0.05);
+      this.engineGain?.gain.setTargetAtTime(0.15 + state.rpm * 0.2, now, 0.06);
+    }
 
     const targetScreech = state.isDrifting ? state.driftIntensity * 0.28 : 0;
     this.screechGain?.gain.setTargetAtTime(targetScreech, now, 0.05);
@@ -253,7 +318,11 @@ export class AudioEngine {
       this.playBackfire();
     }
 
-    const maxSpd = isMgHs ? PHYSICS.MGHS_MAX_SPEED : PHYSICS.MAX_SPEED;
+    const maxSpd = isScooter
+      ? PHYSICS.SCOOTER_MAX_SPEED
+      : isMgHs
+        ? PHYSICS.MGHS_MAX_SPEED
+        : PHYSICS.MAX_SPEED;
     const speedNorm = Math.min(1, state.speedAbs / maxSpd);
     this.bgm.setDrivingEnergy(speedNorm, state.isDrifting);
   }
