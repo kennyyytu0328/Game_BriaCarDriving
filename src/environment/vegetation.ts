@@ -1,6 +1,7 @@
 import * as THREE from 'three';
 import { TerrainData } from '../track/terrain';
 import { ROAD_HALF_WIDTH, TrackClearanceXZ, TrackData } from '../track/trackData';
+import { isReservedByLandmark } from './oldStreet/landmarks';
 
 /**
  * Deterministic PRNG so vegetation layout is consistent across reloads.
@@ -708,7 +709,8 @@ export function buildOldStreetVegetation(track: TrackData, terrain: TerrainData)
     const s = samples[i];
     if (s.oldStreetSector === 'main_street') continue;
 
-    for (const side of [-1, 1]) {
+    for (const side of [-1, 1] as const) {
+      if (isReservedByLandmark(s.t, track.totalLength, side, false)) continue;
       if (s.oldStreetSector === 'temple_plaza' && rand() > 0.24) continue;
       if (s.oldStreetSector === 'country_lane' && rand() > 0.52) continue;
 
