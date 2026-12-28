@@ -13,7 +13,7 @@ export const WHEEL = { radius: 0.36, frontZ: -1.4, rearZ: 1.4, x: 0.8, archRadiu
 
 const BODY_HALF_WIDTH = 0.942;
 const FRONT_EXPONENT = 4.6;
-const REAR_EXPONENT = 5.0;
+const REAR_EXPONENT = 6.0;
 const BODY_CORNER_ROLL = 0.045;
 
 export const CABIN_CENTER_Z = 0.45;
@@ -67,22 +67,22 @@ const noseProfile = curve([
 ]);
 /** Tail profile: ducktail lip above the light bar, tucked tailgate, stepped-out bumper. */
 const tailProfile = curve([
-  [0.16, 1.98], [0.26, 2.09], [0.36, 2.135], [0.5, 2.14], [0.57, 2.105],
-  [0.68, 2.08], [0.82, 2.095], [0.92, 2.125], [0.99, 2.13], [1.06, 2.1],
+  [0.16, 2.04], [0.26, 2.11], [0.36, 2.135], [0.5, 2.14], [0.57, 2.105],
+  [0.68, 2.08], [0.82, 2.095], [0.92, 2.12], [0.97, 2.125], [1.03, 2.09], [1.09, 2.05],
 ]);
 /** Hood edge -> beltline -> rear deck height. */
 const shoulderLine = curve([
   [-2.14, 0.825], [-1.95, 0.875], [-1.6, 0.93], [-1.1, 0.985], [-0.5, 1.005],
-  [0.3, 1.025], [1.1, 1.06], [1.7, 1.07], [2.14, 1.03],
+  [0.3, 1.025], [1.1, 1.06], [1.7, 1.085], [2.14, 1.08],
 ]);
 const sillLine = curve([
-  [-2.14, 0.19], [-1.6, 0.21], [-0.9, 0.215], [0.9, 0.215], [1.7, 0.235], [2.14, 0.25],
+  [-2.14, 0.19], [-1.6, 0.21], [-0.9, 0.215], [0.9, 0.215], [1.7, 0.21], [2.14, 0.19],
 ]);
 const roofLine = curve([
-  [-0.3, 1.425], [0, 1.458], [0.4, 1.475], [0.9, 1.468], [1.3, 1.445], [1.65, 1.41],
+  [-0.3, 1.425], [0, 1.458], [0.4, 1.475], [0.9, 1.468], [1.35, 1.45], [1.8, 1.41],
 ]);
 const windshieldLine = curve([[0, -1.16], [0.25, -0.905], [0.5, -0.675], [0.75, -0.455], [1, -0.23]]);
-const hatchLine = curve([[0, 2.0], [0.35, 1.885], [0.7, 1.755], [1, 1.64]]);
+const hatchLine = curve([[0, 2.02], [0.35, 1.945], [0.7, 1.86], [1, 1.78]]);
 const cabinHalfWidth = curve([[0, 0.83], [0.3, 0.79], [0.65, 0.722], [1, 0.632]]);
 
 const HOOD_CROWN = 0.035;
@@ -149,7 +149,7 @@ const bodyOutline = buildOutline(
   BODY_HALF_WIDTH, REFERENCE_LENGTH, REFERENCE_LENGTH, FRONT_EXPONENT, REAR_EXPONENT, 0.042
 );
 const cabinOutline = buildOutline(
-  0.75, CABIN_CENTER_Z + 0.68, 1.82 - CABIN_CENTER_Z, CABIN_FRONT_EXPONENT, CABIN_REAR_EXPONENT, 0.045
+  0.75, CABIN_CENTER_Z + 0.68, 1.9 - CABIN_CENTER_Z, CABIN_FRONT_EXPONENT, CABIN_REAR_EXPONENT, 0.045
 );
 
 /** Total outline length of the lower body: `BODY_U - u` is the distance from the rear centre. */
@@ -173,11 +173,13 @@ function sideInset(y: number, z: number): number {
   const doorScallop = 0.04 * bump(0.52, 0.16, y) * betweenWheels;
   const shoulderHeight = shoulderLine(z);
   const tumblehome = 0.075 * clamp01((y - (shoulderHeight - 0.22)) / 0.22) ** 1.8;
+  // The shoulders pinch in above the tail lamps
+  const tailTaper = 0.075 * smooth(1.2, 1.9, z) * smooth(shoulderHeight - 0.16, shoulderHeight, y);
   const characterLine = 0.012 * smooth(0.74, 0.79, y) * betweenWheels;
   const sillTuck = 0.05 * (1 - smooth(0.2, 0.36, y));
   const haunch = 0.03 * bump(WHEEL.rearZ, 0.5, z) * bump(0.78, 0.24, y);
   const fender = 0.028 * bump(WHEEL.frontZ, 0.45, z) * bump(0.74, 0.24, y);
-  return doorScallop + tumblehome + characterLine + sillTuck - haunch - fender;
+  return doorScallop + tumblehome + tailTaper + characterLine + sillTuck - haunch - fender;
 }
 
 /** Raised hood flanks with a lowered centre section, fading out at the nose. */
@@ -250,7 +252,8 @@ export const hoodY = (x: number, z: number) =>
 function cabinPlan(p: OutlinePoint, h: number, shrink: number): [number, number] {
   const length =
     (p.b < 0 ? CABIN_CENTER_Z - windshieldLine(h) : hatchLine(h) - CABIN_CENTER_Z) - shrink;
-  return [p.a * (cabinHalfWidth(h) - shrink), CABIN_CENTER_Z + p.b * length];
+  const z = CABIN_CENTER_Z + p.b * length;
+  return [p.a * (cabinHalfWidth(h) - shrink) * (1 - 0.07 * smooth(1.0, 1.9, z)), z];
 }
 
 /** Cabin surface at outline point p and height fraction h (0 = beltline, 1 = roof edge). */

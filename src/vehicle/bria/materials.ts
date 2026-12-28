@@ -83,7 +83,7 @@ export function createBriaMaterials(colors: BriaColors) {
       roughness: 0.04,
       envMapIntensity: 0.85,
       transparent: true,
-      opacity: 0.8,
+      opacity: 0.9,
     }),
     interior: standard({ color: 0x2b2e33, roughness: 0.85, envMapIntensity: 0.3 }),
     // Back faces of the shell, so nothing is see-through behind the tinted glass
@@ -115,7 +115,8 @@ export function createBriaMaterials(colors: BriaColors) {
     }),
     reflector: standard({ color: 0xa3150f, emissive: 0x7a0d08, emissiveIntensity: 0.4, roughness: 0.25 }),
     badge: standard({ color: 0xf1f5f8, emissive: 0xffffff, emissiveIntensity: 0.45, roughness: 0.3 }),
-    lettering: standard({ color: 0x5d656c, metalness: 1, roughness: 0.22, envMapIntensity: 1 }),
+    lettering: standard({ color: 0x7d7262, metalness: 1, roughness: 0.22, envMapIntensity: 1 }),
+    plate: standard({ color: 0xf2f4f5, roughness: 0.45, envMapIntensity: 0.4 }),
     tire: standard({ color: 0x141518, roughness: 0.88, envMapIntensity: 0.25 }),
     alloyBright: standard({ color: 0xb4babf, metalness: 0.95, roughness: 0.27, envMapIntensity: 0.9 }),
     alloyDark: standard({ color: 0x23272c, metalness: 0.7, roughness: 0.4, envMapIntensity: 0.6 }),

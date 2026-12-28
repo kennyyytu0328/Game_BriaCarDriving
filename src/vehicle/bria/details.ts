@@ -56,9 +56,16 @@ const GLYPHS: Record<string, Point[][]> = {
   R: [[[0, 0], [0, 1], [0.9, 1], [1, 0.88], [1, 0.52], [0.9, 0.4], [0, 0.4]], [[0.55, 0.4], [1, 0]]],
   N: [[[0, 0], [0, 1], [1, 0], [1, 1]]],
   B: [[[0, 0], [0, 1], [0.86, 1], [0.95, 0.88], [0.95, 0.64], [0.86, 0.52], [0, 0.52]], [[0.86, 0.52], [1, 0.4], [1, 0.12], [0.9, 0], [0, 0]]],
-  I: [[[0.5, 0], [0.5, 1]]],
-  A: [[[0, 0], [0.5, 1], [1, 0]], [[0.2, 0.34], [0.8, 0.34]]],
+  E: [[[1, 1], [0, 1], [0, 0], [1, 0]], [[0, 0.52], [0.85, 0.52]]],
+  H: [[[0, 0], [0, 1]], [[1, 0], [1, 1]], [[0, 0.52], [1, 0.52]]],
+  2: [[[0, 0.82], [0.2, 1], [0.8, 1], [1, 0.82], [1, 0.62], [0, 0.1], [0, 0], [1, 0]]],
+  3: [[[0, 0.85], [0.2, 1], [0.8, 1], [1, 0.85], [1, 0.65], [0.8, 0.52], [0.35, 0.52]], [[0.8, 0.52], [1, 0.38], [1, 0.15], [0.8, 0], [0.2, 0], [0, 0.15]]],
+  5: [[[1, 1], [0, 1], [0, 0.55], [0.75, 0.6], [1, 0.45], [1, 0.15], [0.8, 0], [0.2, 0], [0, 0.15]]],
+  9: [[[1, 0.55], [0.2, 0.42], [0, 0.55], [0, 0.85], [0.2, 1], [0.8, 1], [1, 0.85], [1, 0.15], [0.8, 0], [0.1, 0]]],
+  '-': [[[0.2, 0.5], [0.8, 0.5]]],
 };
+
+const PLATE_NUMBER = 'EBH-9253';
 
 interface TextStyle {
   height: number;
@@ -149,15 +156,16 @@ function addEmblem(bin: Bin, y: number, height: number, rear: boolean): void {
   }
 }
 
+/** White registration plate with raised black characters. */
 function addPlate(bin: Bin, y: number, rear: boolean, lift: number): void {
   const frame = skinFrame(0, y, rear, lift);
-  bin.add('clad', transform(box([0.38, 0.135, 0.014], [0, 0, 0]), frame));
-  bin.add('gloss', transform(box([0.366, 0.121, 0.016], [0, 0, 0]), frame));
-  const style: TextStyle = { height: 0.03, width: 0.032, spacing: 0.043, stroke: 0.0065, depth: 0.004 };
-  [...'BRIA'].forEach((letter, i) => {
-    const offset = new THREE.Matrix4().setPosition((i - 1.5) * style.spacing, 0.004, 0.009);
+  bin.add('gap', transform(box([0.412, 0.17, 0.012], [0, 0, 0]), frame));
+  bin.add('plate', transform(box([0.4, 0.158, 0.016], [0, 0, 0]), frame));
+  const style: TextStyle = { height: 0.088, width: 0.03, spacing: 0.0465, stroke: 0.0105, depth: 0.004 };
+  [...PLATE_NUMBER].forEach((letter, i) => {
+    const offset = new THREE.Matrix4().setPosition((i - (PLATE_NUMBER.length - 1) / 2) * style.spacing, -0.008, 0.009);
     const m = frame.clone().multiply(offset);
-    bin.add('badge', ...glyphPatches(letter, style).map((p) => transform(p, m)));
+    bin.add('gap', ...glyphPatches(letter, style).map((p) => transform(p, m)));
   });
 }
 
@@ -185,44 +193,48 @@ function addMirrors(bin: Bin): void {
   bin.addPair('gloss', blob([0.89, 1.022, -0.64], [0.1, 0.02, 0.045], 0.6, 6));
 }
 
-/** Roof spoiler: paint on top, gloss underside with the high-mount brake light. */
+/** Gloss-black roof spoiler overhanging the hatch, with the high-mount brake light. */
 function addSpoiler(bin: Bin): void {
   const halfWidth = 0.592;
   const cols = 21;
   const rows = 9;
-  const trailZ = (x: number) => 1.8 - 0.07 * (x / halfWidth) ** 4;
+  const trailZ = (x: number) => 1.95 - 0.07 * (x / halfWidth) ** 4;
   const topPoint = (x: number, t: number): [number, number] => {
-    const z = 1.5 + (trailZ(x) - 1.5) * t;
+    const z = 1.62 + (trailZ(x) - 1.62) * t;
     // Follow the rounded roof edge, then flatten off past the hatch
-    const roof = roofY(x, Math.min(z, 1.6)) - 0.05 * (x / 0.632) ** 4;
+    const roof = roofY(x, Math.min(z, 1.74)) - 0.05 * (x / 0.632) ** 4;
     const sink = 0.02 * (1 - smooth(0, 0.45, t));
-    return [roof + 0.005 - sink - 0.05 * Math.max(0, z - 1.6), z];
+    return [roof + 0.005 - sink - 0.06 * Math.max(0, z - 1.74) - 0.02 * t * (x / halfWidth) ** 4, z];
   };
+  /** The tips tuck in towards the hatch, following the aero fins below. */
+  const tuck = (x: number, t: number) => x * (1 - 0.09 * t);
   const at = (i: number) => halfWidth * Math.sin(((i / (cols - 1)) * Math.PI) / 2);
-  const inner: [number, number, number] = [0, 1.42, 1.62];
+  const inner: [number, number, number] = [0, 1.42, 1.78];
 
-  bin.addPair('paint', gridPatch(cols, rows, (i, j) => {
+  bin.addPair('gloss', gridPatch(cols, rows, (i, j) => {
     const x = at(i);
-    const [y, z] = topPoint(x, Math.min(1, j / (rows - 2)));
-    return j === rows - 1 ? [x, y - 0.012, z + 0.004, 0, 0] : [x, y, z, 0, 0];
-  }, [0, 1.3, 1.55]));
+    const t = Math.min(1, j / (rows - 2));
+    const [y, z] = topPoint(x, t);
+    return j === rows - 1 ? [tuck(x, t), y - 0.012, z + 0.004, 0, 0] : [tuck(x, t), y, z, 0, 0];
+  }, [0, 1.3, 1.7]));
 
   bin.addPair('gloss', gridPatch(cols, rows, (i, j) => {
     const x = at(i);
     const t = 1 - j / (rows - 1);
     const [y, z] = topPoint(x, t);
-    return [x, y - 0.024 * t, z, 0, 0];
-  }, [0, 1.6, 1.62]));
+    return [tuck(x, t), y - 0.045 * t, z, 0, 0];
+  }, [0, 1.6, 1.78]));
 
   // End plate closing the outer edge
-  bin.addPair('paint', gridPatch(rows, 2, (i, j) => {
-    const [y, z] = topPoint(halfWidth, i / (rows - 1));
-    const drop = 0.024 * (i / (rows - 1));
-    return [halfWidth, y - j * drop, z, 0, 0];
+  bin.addPair('gloss', gridPatch(rows, 2, (i, j) => {
+    const t = i / (rows - 1);
+    const [y, z] = topPoint(halfWidth, t);
+    const drop = 0.045 * t;
+    return [tuck(halfWidth, t), y - j * drop, z, 0, 0];
   }, inner));
 
   const [lampY, lampZ] = topPoint(0, 1);
-  bin.add('stopLamp', box([0.34, 0.013, 0.012], [0, lampY - 0.026, lampZ - 0.012]));
+  bin.add('stopLamp', box([0.34, 0.013, 0.012], [0, lampY - 0.024, lampZ + 0.001]));
 }
 
 function addWipers(bin: Bin): void {
@@ -250,7 +262,7 @@ function addUnderbody(bin: Bin): void {
     bin.addPair('clad', box([0.014, 0.05, 0.2], [x, 0.225, tailZ(x, 0.26) - 0.1], -0.25));
   }
   // Rear camera above the emblem
-  bin.add('gloss', transform(box([0.03, 0.012, 0.014], [0, 0, 0]), skinFrame(0, 0.968, true, 0)));
+  bin.add('gloss', transform(box([0.03, 0.012, 0.014], [0, 0, 0]), skinFrame(0, 1.01, true, 0)));
 }
 
 /** Simple cabin furniture, enough to read as a real interior through tinted glass. */
@@ -278,12 +290,12 @@ export function buildDetails(bin: Bin): void {
   addUnderbody(bin);
   addInterior(bin);
 
-  addEmblem(bin, 0.912, 0.078, true);
+  addEmblem(bin, 0.916, 0.086, true);
   addEmblem(bin, 0.776, 0.066, false);
   const wordmark: TextStyle = { height: 0.036, width: 0.05, spacing: 0.094, stroke: 0.0075, depth: 0.007 };
-  addText(bin, 'lettering', 'FOXTRON', 0.806, true, 0.002, wordmark);
+  addText(bin, 'lettering', 'FOXTRON', 0.78, true, 0.002, { ...wordmark, height: 0.03, width: 0.046, spacing: 0.089, stroke: 0.0065 });
   addText(bin, 'lettering', 'FOXTRON', 0.622, false, 0.002, { ...wordmark, height: 0.032, spacing: 0.088 });
-  bin.add('lettering', transform(box([0.11, 0.01, 0.005], [0, 0, 0]), skinFrame(0.42, 0.665, true, 0.002)));
-  addPlate(bin, 0.472, true, 0.004);
+  bin.add('lettering', transform(box([0.11, 0.01, 0.005], [0, 0, 0]), skinFrame(0.45, 0.672, true, 0.002)));
+  addPlate(bin, 0.438, true, 0.002);
   addPlate(bin, 0.392, false, 0.022);
 }

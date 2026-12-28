@@ -85,8 +85,8 @@ function insertLenses(bin: Bin, key: BriaMaterialKey, housing: Patch, outlines: 
 function claddingEdge(): (u: number) => number {
   const knots: Outline = [
     [0, 0.3], [bodyUAtZ(-1.78), 0.3], [bodyUAtZ(-1.0), 0.375], [bodyUAtZ(0.4), 0.375],
-    [bodyUAtZ(0.6), 0.5], [bodyUAtZ(0.95), 0.505], [bodyUAtZ(1.8), 0.45],
-    ...fromRear([[1.0, 0.44], [0.66, 0.49], [0.5, 0.565], [0, 0.565]]),
+    [bodyUAtZ(0.6), 0.5], [bodyUAtZ(0.95), 0.505], [bodyUAtZ(1.8), 0.4],
+    ...fromRear([[1.0, 0.395], [0.78, 0.43], [0.52, 0.505], [0.44, 0.53], [0, 0.53]]),
   ];
   return (u) => {
     let i = 0;
@@ -131,14 +131,14 @@ function buildCladding(bin: Bin, body: Patch): Patch {
   // Body-colour sill blade rising into the triangular insert under the kick
   inlay('paint', [[uSill(-0.94), 0.262], [uSill(-0.94), 0.296], [uSill(0.5), 0.296], [uSill(0.5), 0.262]], 0.006);
   inlay('paint', [[uSill(0.5), 0.262], [uSill(0.5), 0.296], [uSill(0.64), 0.405], [uSill(0.74), 0.405], [uSill(0.93), 0.262]], 0.006);
-  // Rear bumper blade: slim in the centre, flaring up at the corners
-  inlay('satin', fromRear([[CENTER, 0.345], [CENTER, 0.37], [0.42, 0.37], [0.42, 0.345]]), 0.008);
-  inlay('satin', fromRear([[0.42, 0.345], [0.42, 0.37], [0.58, 0.412], [0.92, 0.385], [0.98, 0.355]]), 0.008);
-  inlay('reflector', fromRear([[0.6, 0.285], [0.58, 0.312], [0.9, 0.318], [0.94, 0.292]]), 0.004);
+  // Body-colour rear bumper blade: slim below the plate, flaring up into wings at the corners
+  inlay('paint', fromRear([[CENTER, 0.315], [CENTER, 0.348], [0.47, 0.348], [0.47, 0.315]]), 0.008);
+  inlay('paint', fromRear([[0.47, 0.315], [0.47, 0.348], [0.545, 0.386], [0.8, 0.376], [0.91, 0.33], [0.88, 0.315]]), 0.008);
+  inlay('reflector', fromRear([[0.62, 0.262], [0.62, 0.297], [0.92, 0.297], [0.94, 0.27]]), 0.004);
 
   // Number-plate recess
-  const recess = carve(clad, convexUY(fromRear([[CENTER, 0.398], [CENTER, 0.545], [0.27, 0.545], [0.3, 0.398]])));
-  bin.addPair('gloss', raise(bin, 'gloss', recess.inside, -0.02));
+  const recess = carve(clad, convexUY(fromRear([[CENTER, 0.356], [CENTER, 0.518], [0.4, 0.518], [0.455, 0.356]])));
+  bin.addPair('clad', raise(bin, 'clad', recess.inside, -0.02));
   bin.addPair('clad', recess.outside);
   return parts.outside;
 }
@@ -201,35 +201,35 @@ function buildIntake(bin: Bin, body: Patch): Patch {
 
 function buildRearFascia(bin: Bin, body: Patch): Patch {
   // Centre light bar on the tailgate
-  const bar = carve(body, convexUY(fromRear([[CENTER, 0.872], [CENTER, 0.952], [0.603, 0.952], [0.597, 0.872]])));
+  const bar = carve(body, convexUY(fromRear([[CENTER, 0.87], [CENTER, 0.962], [0.645, 0.958], [0.638, 0.87]])));
   let barTop = raise(bin, 'gloss', bar.inside, -0.006);
   barTop = insertLenses(bin, 'lampRed', barTop, [
-    fromRear([[0.085, 0.906], [0.085, 0.93], [0.585, 0.93], [0.585, 0.906]]),
+    fromRear([[0.062, 0.919], [0.062, 0.947], [0.632, 0.943], [0.631, 0.915]]),
   ]);
   bin.addPair('gloss', barTop);
 
   // Outer pixel lamps wrapping around the corner
   const lampOutline = fromRear([
-    [0.612, 0.952], [1.1, 0.952], [1.07, 0.862], [0.96, 0.772], [0.65, 0.772], [0.607, 0.86],
+    [0.655, 0.958], [0.91, 0.95], [0.93, 0.79], [0.905, 0.778], [0.65, 0.858],
   ]);
   const lamp = carve(bar.outside, convexUY(lampOutline));
   let housing = raise(bin, 'gloss', lamp.inside, -0.006);
   const pixels = pixelRows(
-    lampOutline, [BODY_U - 1.08, 0.79], [0.056, 0.0245], [0.036, 0.0125], 0.005
-  ).filter((p) => p[0][1] < 0.9);
+    lampOutline, [BODY_U - 0.95, 0.803], [0.046, 0.0235], [0.036, 0.016], 0.007
+  ).filter((p) => p[0][1] < 0.918);
   housing = insertLenses(bin, 'lampRed', housing, [
-    fromRear([[0.63, 0.91], [0.63, 0.932], [1.07, 0.932], [1.06, 0.91]]),
+    fromRear([[0.665, 0.92], [0.665, 0.946], [0.9, 0.939], [0.903, 0.914]]),
     ...pixels,
   ]);
   bin.addPair('gloss', housing);
 
   // Air-extraction slot below the lamp
-  const slot = carve(lamp.outside, convexUY(fromRear([[0.93, 0.76], [0.965, 0.76], [0.91, 0.52], [0.9, 0.52]])));
+  const slot = carve(lamp.outside, convexUY(fromRear([[0.896, 0.8], [0.934, 0.8], [0.968, 0.6], [0.95, 0.6]])));
   bin.addPair('gap', raise(bin, 'gloss', slot.inside, -0.025));
 
   // Tailgate shutline
   return cutGapLoop(bin, slot.outside, fromRear([
-    [CENTER, 1.2], [0.64, 1.2], [0.607, 0.9], [0.574, 0.67], [0.566, 0.636], [0.545, 0.615], [0.51, 0.607], [CENTER, 0.607],
+    [CENTER, 1.2], [0.66, 1.2], [0.6485, 0.92], [0.605, 0.7], [0.592, 0.66], [0.57, 0.637], [0.535, 0.629], [CENTER, 0.629],
   ]));
 }
 
@@ -327,13 +327,17 @@ export function buildCabinPanels(bin: Bin): void {
   bin.addPair('pillar', raise(bin, 'pillar', pillar, 0.004));
 
   // Hatch glass framed by aero fins
-  const fin = take([rear(0.672), rear(0.6)], [0.02, 0.89]);
+  const fin = take([rear(0.672), rear(0.6)], [0.02, 0.88]);
+  bin.addPair('gloss', take([rear(0.672), rear(0.6)], [0.88, 1.006]));
   bin.addPair('gloss', raise(bin, 'gloss', fin, 0.026));
-  const hatch = carve(take([rear(0.6), CABIN_U + 1], [0.02, 1.0]), cabinRect([rear(0.565), CABIN_U + 1], [0.07, 0.94]));
+  const hatch = carve(take([rear(0.6), CABIN_U + 1], [0.02, 1.0]), cabinRect([rear(0.565), CABIN_U + 1], [0.07, 0.8]));
   bin.addPair('glass', hatch.inside);
   bin.addPair('gloss', hatch.outside);
 
-  bin.addPair('paint', shell);
+  // Gloss-black roof above body-colour side rails
+  const roof = split(shell, (_x, _y, _z, _u, v) => 1.006 - v);
+  bin.addPair('gloss', roof.inside);
+  bin.addPair('paint', roof.outside);
 }
 
 /** Low-detail inside of the shell: visible through the glass, hides see-through back faces. */
@@ -342,7 +346,7 @@ export function buildLining(bin: Bin): void {
   const openings: [Band, Band][] = [
     [[CENTER, 0.68], [0.05, 0.925]],
     [[0.81, rear(1.075)], [0.065, 0.865]],
-    [[rear(0.565), CABIN_U + 1], [0.07, 0.94]],
+    [[rear(0.565), CABIN_U + 1], [0.07, 0.8]],
   ];
   for (const [u, v] of openings) roof = carve(roof, cabinRect(u, v)).outside;
   // Only the stretch around the cabin can be seen from outside
