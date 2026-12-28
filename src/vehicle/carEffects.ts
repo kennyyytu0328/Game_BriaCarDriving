@@ -1,6 +1,7 @@
 import * as THREE from 'three';
 import { GLTFLoader } from 'three/examples/jsm/loaders/GLTFLoader.js';
 import { BikeRig, createGiantRoadBikeRig } from './bikeModel';
+import { WHEEL } from './bria/shape';
 import { CarModelOptions, CarRig, createFoxtronBriaRig } from './carModel';
 import { CarState, VehicleType } from './carPhysics';
 import { createMgHsRig } from './mgHsModel';
@@ -49,8 +50,8 @@ export class CarVisualController {
   private glbAllWheels: THREE.Object3D[] = [];
 
   private readonly briaRearWheelOffsets: [THREE.Vector3, THREE.Vector3] = [
-    new THREE.Vector3(-0.88, 0.08, 1.34),
-    new THREE.Vector3(0.88, 0.08, 1.34),
+    new THREE.Vector3(-WHEEL.x, 0.08, WHEEL.rearZ),
+    new THREE.Vector3(WHEEL.x, 0.08, WHEEL.rearZ),
   ];
   private readonly mgHsRearWheelOffsets: [THREE.Vector3, THREE.Vector3] = [
     new THREE.Vector3(-0.89, 0.08, 1.38),
@@ -260,14 +261,12 @@ export class CarVisualController {
       }
     });
 
-    this.rig.bodyGroup.visible = false;
-    this.rig.frontLeftSteer.visible = false;
-    this.rig.frontRightSteer.visible = false;
-    this.rig.wheels.rl.visible = false;
-    this.rig.wheels.rr.visible = false;
-
     if (this.glbOverrideGroup) {
       this.rig.root.remove(this.glbOverrideGroup);
+    }
+    // Hide the whole built-in car: body, wheels, calipers and contact shadow
+    for (const part of this.rig.root.children) {
+      part.visible = false;
     }
     this.glbOverrideGroup = new THREE.Group();
     this.glbOverrideGroup.name = 'BriaGlbOverride';
