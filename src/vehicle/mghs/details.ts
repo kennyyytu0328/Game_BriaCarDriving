@@ -44,13 +44,13 @@ function addShowPlate(bin: Bin, y: number, rear: boolean, lift: number): void {
 
 /** Black roof rails: one swept tube per side, dipping into the roof at both ends. */
 function addRoofRails(bin: Bin): void {
-  const [front, back] = [-0.2, 1.62];
+  const [front, back] = [0.03, 1.62];
   const points = Array.from({ length: 15 }, (_, i) => {
     const t = i / 14;
     const z = front + (back - front) * t;
     const x = 0.575 - 0.03 * t;
-    const lift = 0.042 * Math.min(1, Math.sin(Math.PI * t) * 3.5);
-    return new THREE.Vector3(x, roofY(x, z) - 0.034 + lift, z);
+    const lift = 0.058 * Math.min(1, Math.sin(Math.PI * t) * 3.5);
+    return new THREE.Vector3(x, roofY(x, z) - 0.05 + lift, z);
   });
   const tube = new THREE.TubeGeometry(new THREE.CatmullRomCurve3(points), 28, 0.015, 6);
   bin.addPair('gloss', fromGeometry(tube));

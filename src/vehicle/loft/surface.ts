@@ -184,8 +184,6 @@ export function createSurfaces(body: BodySpec, cabin: CabinSpec) {
   }
   const noseZ = (x: number, y: number) => -endZ(x, y, body.frontExponent, body.nose);
   const tailZ = (x: number, y: number) => endZ(x, y, body.rearExponent, body.tail);
-  const hoodY = (x: number, z: number) =>
-    body.shoulder(z) + hoodCrown(x / body.halfWidth) + body.sculpt(x, z);
 
   function cabinPlan(p: OutlinePoint, h: number, shrink: number): [number, number] {
     const length =
@@ -247,7 +245,7 @@ export function createSurfaces(body: BodySpec, cabin: CabinSpec) {
   }
 
   return {
-    bodyLength, cabinLength, bodyUAtZ, buildLowerBody, buildCabin, noseZ, tailZ, hoodY, roofY, cabinEndPoint,
+    bodyLength, cabinLength, bodyUAtZ, buildLowerBody, buildCabin, noseZ, tailZ, roofY, cabinEndPoint,
     roofHalfWidth: cabin.halfWidth(1),
   };
 }

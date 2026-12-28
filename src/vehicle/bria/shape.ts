@@ -89,5 +89,5 @@ export const surfaces = createSurfaces(
 );
 
 export const {
-  bodyLength: BODY_U, cabinLength: CABIN_U, bodyUAtZ, buildLowerBody, buildCabin, noseZ, tailZ,
+  bodyLength: BODY_U, cabinLength: CABIN_U, bodyUAtZ, buildLowerBody, buildCabin, tailZ,
 } = surfaces;

@@ -58,7 +58,8 @@ function buildHeadlamp(bin: Bin, body: Patch): Patch {
     return [[u, 0.797], [u + 0.04, top], [u + 0.062, top + 0.001], [u + 0.022, 0.797]];
   });
   housing = insertLenses(bin, 'lampWhite', housing, [
-    [[0.53, 0.812], [0.545, 0.82], [0.8, 0.852], [1.1, 0.88], [1.1, 0.871], [0.8, 0.843]],
+    [[0.53, 0.812], [0.545, 0.82], [0.8, 0.852], [0.8, 0.843]],
+    [[0.8, 0.843], [0.8, 0.852], [1.1, 0.88], [1.1, 0.871]],
     ...segments,
   ]);
   bin.addPair('gloss', housing);
@@ -203,7 +204,7 @@ function buildRearFascia(bin: Bin, body: Patch): Patch {
 
   // Tailgate shutline
   rest = cutGapLoop(bin, slot.outside, fromRear([
-    [CENTER, 1.4], [0.7, 1.4], [0.658, 1.03], [0.645, 0.8], [0.625, 0.7], [0.59, 0.655], [0.54, 0.64], [CENTER, 0.632],
+    [CENTER, 1.4], [0.678, 1.4], [0.658, 1.03], [0.645, 0.8], [0.625, 0.7], [0.59, 0.655], [0.54, 0.64], [CENTER, 0.632],
   ]));
   return rest;
 }
