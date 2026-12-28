@@ -15,7 +15,8 @@ A lightweight 3D browser touge drifting game prototype built with **Vite + TypeS
 - **Taiwanese Mountain Atmosphere & Props**: Orange convex hairpin mirrors, yellow/black chevron warning signs, Route 9 kilometer stone markers, guardrail reflectors, utility poles, `InstancedMesh` mountain conifers/bamboo/ferns, and `THREE.FogExp2` mountain mist.
 - **HUD, Minimap & Procedural Audio**:
   - Live speedometer, gear indicator, RPM bar, drift score & combo multiplier, lap timer, checkpoint notifications, `localStorage` best lap persistence, and a 2D top-right track minimap.
-  - Pure Web Audio API synthesizer for RPM-modulated engine sound, drift tire screech, and high-RPM exhaust backfires (zero external audio files).
+  - Layered procedural sound effects: RPM-crossfaded engine loops, turbo blow-off, tire squeal and scrub, backfires, collisions, wind and valley echo (zero external audio files).
+  - Three fully arranged BGM tracks (Eurobeat / Synthwave / Coastal Breeze) that react to speed and drifting.
 - **Mobile Support**: Built-in virtual touch controls for steering, throttle, brake, and drift on touchscreens.
 
 ## Controls
@@ -45,7 +46,10 @@ A lightweight 3D browser touge drifting game prototype built with **Vite + TypeS
 │   ├── core/
 │   │   ├── input.ts             # Keyboard & mobile touch input manager
 │   │   ├── cameraRig.ts         # Chase camera with damping, dynamic FOV, drift tilt & shake
-│   │   └── audio.ts             # Web Audio API engine, tire screech & backfire synth
+│   │   ├── audio.ts             # Audio engine (mix, sound effects, BGM)
+│   │   ├── bgm.ts               # BGM player
+│   │   ├── audio/               # Sample synthesis (Web Worker), engine & vehicle sounds
+│   │   └── music/               # Song arrangements and playback
 │   ├── track/
 │   │   ├── trackData.ts         # Route 9 hairpin spline & spatial closest-point queries
 │   │   ├── trackBuilder.ts      # Road surface, double yellow lines, guardrails & start gantry

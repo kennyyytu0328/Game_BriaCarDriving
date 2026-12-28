@@ -376,7 +376,7 @@ function initGame(): void {
     }
     carVisual.update(dt, carPhysics.state);
     cameraRig.update(dt, carPhysics.state);
-    audioEngine.update(dt, carPhysics.state);
+    audioEngine.update(dt, carPhysics.state, input.throttle);
     hud.update(dt, carPhysics.state, track);
 
     if (coastalOcean) {
