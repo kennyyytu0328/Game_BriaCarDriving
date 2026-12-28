@@ -59,7 +59,8 @@ export class VehicleSounds {
     } else {
       const rpm = Math.min(1, Math.max(0, (state.rpm - IDLE_RPM) / (1 - IDLE_RPM)));
       this.engine.update(dt, state.vehicleType, rpm, throttle);
-      if (state.vehicleType !== 'scooter') this.updateTurbo(dt, rpm, throttle, state.vehicleType === 'mghs');
+      if (state.vehicleType === 'scooter') this.boost = 0;
+      else this.updateTurbo(dt, rpm, throttle, state.vehicleType === 'mghs');
       if (state.backfireTriggered) {
         this.mixer.play(randomVariant('backfire', BACKFIRE_VARIANTS), {
           gain: 0.75,

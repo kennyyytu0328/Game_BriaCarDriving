@@ -21,7 +21,8 @@ const ROUTE_BGM: Partial<Record<RouteId, BgmTrackId>> = {
 export class AudioEngine {
   public readonly bgm = new BgmPlayer();
 
-  private readonly samples: Promise<RenderedSamples> = loadSamples();
+  /** Dropped once copied into audio buffers, so the raw samples can be freed. */
+  private samples: Promise<RenderedSamples> | null = loadSamples();
   private ctx: AudioContext | null = null;
   private mixer: SfxMixer | null = null;
   private vehicle: VehicleSounds | null = null;
@@ -48,8 +49,12 @@ export class AudioEngine {
 
     const ctx = new AudioCtx();
     this.ctx = ctx;
-    this.samples
-      .then((samples) => this.build(ctx, samples))
+    // Resume inside the gesture: the nodes are only created later, which older Safari may not accept
+    void ctx.resume();
+    const pending = this.samples;
+    this.samples = null;
+    pending
+      ?.then((samples) => this.build(ctx, samples))
       .catch((error: unknown) => console.error('Audio is unavailable:', error));
   }
 

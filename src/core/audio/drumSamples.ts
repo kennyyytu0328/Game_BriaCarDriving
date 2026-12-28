@@ -1,5 +1,6 @@
 import {
   Channels,
+  SAMPLE_RATE,
   createRng,
   decay,
   fadeTail,
@@ -21,11 +22,11 @@ function renderKick(): Channels {
   let phase = 0;
   const body = generate(length, (t) => {
     const freq = 47 + 95 * Math.exp(-t * 34) + 420 * Math.exp(-t * 260);
-    phase += freq / 44100;
+    phase += freq / SAMPLE_RATE;
     return Math.sin(TAU * phase) * Math.min(1, decay(Math.max(0, t - 0.05), 0.3));
   });
   const click = filter(noise(length, rng), { type: 'bandpass', freq: 3800, q: 0.8 }).map(
-    (x, i) => x * decay(i / 44100, 0.014)
+    (x, i) => x * decay(i / SAMPLE_RATE, 0.014)
   );
   return normalize([fadeTail(saturate(mix([body, 1], [click, 0.9]), 1.9), 0.03)]);
 }
@@ -44,7 +45,7 @@ function renderSnare(): Channels {
         { type: 'highpass', freq: 1300, q: 0.7 },
         { type: 'peak', freq: 4800, q: 0.9, gainDb: 5 },
       ]).map((x, i) => {
-        const t = i / 44100;
+        const t = i / SAMPLE_RATE;
         return x * (0.75 * decay(t, 0.17) + 0.25 * decay(t, 0.42));
       });
       return fadeTail(saturate(mix([tone, 0.85], [rattle, 0.6]), 1.7), 0.03);
@@ -62,7 +63,7 @@ function renderClap(): Channels {
           { type: 'highpass', freq: 750, q: 0.7 },
           { type: 'bandpass', freq: 1550, q: 0.75 },
         ]).map((x, i) => {
-          const t = i / 44100;
+          const t = i / SAMPLE_RATE;
           const env = bursts.reduce((sum, start, n) => {
             if (t < start) return sum;
             return sum + decay(t - start, n === bursts.length - 1 ? 0.26 : 0.018);
@@ -91,7 +92,7 @@ function renderHat(length: number, t60: number, cutoff: number): Channels {
         filterChain(metal(length, seed), [
           { type: 'highpass', freq: cutoff, q: 0.8 },
           { type: 'highpass', freq: cutoff, q: 0.8 },
-        ]).map((x, i) => x * decay(i / 44100, t60))
+        ]).map((x, i) => x * decay(i / SAMPLE_RATE, t60))
       )
     )
   );
@@ -106,7 +107,7 @@ function renderCrash(): Channels {
           { type: 'highpass', freq: 3200, q: 0.7 },
           { type: 'peak', freq: 7600, q: 0.8, gainDb: 4 },
         ]).map((x, i) => {
-          const t = i / 44100;
+          const t = i / SAMPLE_RATE;
           return x * (0.55 * decay(t, 0.5) + 0.45 * decay(t, 2.4));
         }),
         0.1
@@ -119,11 +120,11 @@ function renderTom(): Channels {
   let phase = 0;
   const length = seconds(0.4);
   const body = generate(length, (t) => {
-    phase += (105 + 90 * Math.exp(-t * 22)) / 44100;
+    phase += (105 + 90 * Math.exp(-t * 22)) / SAMPLE_RATE;
     return Math.sin(TAU * phase) * decay(t, 0.38);
   });
   const skin = filter(noise(length, createRng(61)), { type: 'bandpass', freq: 1800, q: 0.7 }).map(
-    (x, i) => x * decay(i / 44100, 0.05)
+    (x, i) => x * decay(i / SAMPLE_RATE, 0.05)
   );
   return normalize([fadeTail(saturate(mix([body, 1], [skin, 0.6]), 1.4), 0.03)]);
 }
@@ -133,7 +134,7 @@ function renderShaker(): Channels {
   return normalize([
     fadeTail(
       filter(noise(length, createRng(71)), { type: 'bandpass', freq: 6800, q: 1.1 }).map((x, i) => {
-        const t = i / 44100;
+        const t = i / SAMPLE_RATE;
         return x * Math.min(1, t / 0.018) * decay(Math.max(0, t - 0.018), 0.1);
       })
     ),
@@ -145,13 +146,13 @@ function renderImpact(): Channels {
   const length = seconds(1.8);
   let phase = 0;
   const sub = generate(length, (t) => {
-    phase += (32 + 60 * Math.exp(-t * 5)) / 44100;
+    phase += (32 + 60 * Math.exp(-t * 5)) / SAMPLE_RATE;
     return Math.sin(TAU * phase) * decay(t, 1.6);
   });
   return normalize(
     [81, 82].map((seed) => {
       const air = filter(noise(length, createRng(seed)), { type: 'lowpass', freq: 2400, q: 0.6 }).map(
-        (x, i) => x * decay(i / 44100, 1.1)
+        (x, i) => x * decay(i / SAMPLE_RATE, 1.1)
       );
       return fadeTail(mix([sub, 1], [air, 0.45]), 0.1);
     })
@@ -170,7 +171,7 @@ function renderRiser(): Channels {
       return fadeTail(
         source.map((x, i) => {
           const p = i / length;
-          const f = 2 * Math.sin((Math.PI * (350 * Math.pow(20, p))) / 44100);
+          const f = 2 * Math.sin((Math.PI * (350 * Math.pow(20, p))) / SAMPLE_RATE);
           low += f * band;
           band += f * (x - low - 0.55 * band);
           return band * p * p;

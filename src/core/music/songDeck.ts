@@ -359,6 +359,8 @@ export class SongDeck {
     const lfo = this.ctx.createOscillator();
     lfo.frequency.value = 5.6;
     const depth = this.ctx.createGain();
+    // A gain holds its default of 1 until the first event, so silence it explicitly
+    depth.gain.value = 0;
     depth.gain.setValueAtTime(0, time + 0.12);
     depth.gain.linearRampToValueAtTime(rate * 0.0075, time + 0.4);
     lfo.connect(depth);
