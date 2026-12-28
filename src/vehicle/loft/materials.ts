@@ -4,7 +4,7 @@ import * as THREE from 'three';
 export const LAMP_RED_IDLE = 0.55;
 export const STOP_LAMP_IDLE = 0.05;
 
-export interface BriaColors {
+export interface CarColors {
   body: number;
   trim: number;
   accent: number;
@@ -57,7 +57,7 @@ function createReflectionProbe(): THREE.DataTexture {
   return tex;
 }
 
-export function createBriaMaterials(colors: BriaColors) {
+export function createCarMaterials(colors: CarColors) {
   const envMap = createReflectionProbe();
   const standard = (params: THREE.MeshStandardMaterialParameters) =>
     new THREE.MeshStandardMaterial({ envMap, envMapIntensity: 0.6, ...params });
@@ -114,6 +114,9 @@ export function createBriaMaterials(colors: BriaColors) {
       roughness: 0.25,
     }),
     reflector: standard({ color: 0xa3150f, emissive: 0x7a0d08, emissiveIntensity: 0.4, roughness: 0.25 }),
+    lampSmoke: standard({ color: 0x3d0606, metalness: 0.1, roughness: 0.1, envMapIntensity: 0.6 }),
+    chrome: standard({ color: 0xd5dade, metalness: 1, roughness: 0.16, envMapIntensity: 1 }),
+    caliper: standard({ color: 0xc4161c, roughness: 0.35 }),
     badge: standard({ color: 0xf1f5f8, emissive: 0xffffff, emissiveIntensity: 0.45, roughness: 0.3 }),
     lettering: standard({ color: 0x7d7262, metalness: 1, roughness: 0.22, envMapIntensity: 1 }),
     plate: standard({ color: 0xf2f4f5, roughness: 0.45, envMapIntensity: 0.4 }),
@@ -124,5 +127,5 @@ export function createBriaMaterials(colors: BriaColors) {
   };
 }
 
-export type BriaMaterials = ReturnType<typeof createBriaMaterials>;
-export type BriaMaterialKey = keyof BriaMaterials;
+export type CarMaterials = ReturnType<typeof createCarMaterials>;
+export type CarMaterialKey = keyof CarMaterials;

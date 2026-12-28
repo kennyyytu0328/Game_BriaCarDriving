@@ -1,44 +1,16 @@
-import { carve, convexUY, extrude, Field, join, PartBin, Patch, split } from './patch';
-import { BODY_U, bodyUAtZ, buildCabin, buildLowerBody, CABIN_U, curve, WHEEL } from './shape';
-import { BriaMaterialKey } from './materials';
+import { curve } from '../loft/curves';
+import {
+  Band, Bin, cabinRect, CENTER, cutGap, cutGapLoop, cutWheelArches, insertLenses, Outline, raise,
+} from '../loft/cutting';
+import { CarMaterialKey } from '../loft/materials';
+import { carve, convexUY, extrude, Field, join, Patch, split } from '../loft/patch';
+import { BODY_U, bodyUAtZ, buildCabin, buildLowerBody, CABIN_U, WHEEL } from './shape';
 
-type Bin = PartBin<BriaMaterialKey>;
-type Outline = [number, number][];
-
-const GAP_HALF_WIDTH = 0.003;
 const CLAD_RING_RADIUS = 0.468;
 const CLAD_THICKNESS = 0.014;
-/** Outlines that touch the centreline start slightly past it so no edge is cut there. */
-const CENTER = -0.1;
 
 /** Outline given as distance from the rear centre instead of the front centre. */
 const fromRear = (points: Outline): Outline => points.map(([d, y]) => [BODY_U - d, y]);
-
-/** Raised (or recessed) panel: pushes the surface out and adds its side walls. */
-function raise(bin: Bin, key: BriaMaterialKey, p: Patch, distance: number, wallKey = key): Patch {
-  const { top, walls } = extrude(p, distance);
-  bin.addPair(wallKey, walls);
-  return top;
-}
-
-/** Cuts a thin shutline along `g = 0` within `limits`. */
-function cutGap(bin: Bin, p: Patch, g: Field, limits: Field[]): Patch {
-  const parts = carve(p, [
-    ...limits,
-    (...s) => g(...s) - GAP_HALF_WIDTH,
-    (...s) => -g(...s) - GAP_HALF_WIDTH,
-  ]);
-  bin.addPair('gap', parts.inside);
-  return parts.outside;
-}
-
-/** Cuts a closed shutline loop and keeps the panel inside it. */
-function cutGapLoop(bin: Bin, p: Patch, outline: Outline): Patch {
-  const outer = carve(p, convexUY(outline));
-  const inner = carve(outer.inside, convexUY(outline, GAP_HALF_WIDTH * 2));
-  bin.addPair('gap', inner.outside);
-  return join([outer.outside, inner.inside]);
-}
 
 /** Staggered parallelogram LED pixels filling an outline. */
 function pixelRows(
@@ -68,17 +40,6 @@ function pixelRows(
   return pixels;
 }
 
-/** Embeds raised lenses into a lamp housing surface; returns the remaining housing. */
-function insertLenses(bin: Bin, key: BriaMaterialKey, housing: Patch, outlines: Outline[]): Patch {
-  let rest = housing;
-  for (const outline of outlines) {
-    const parts = carve(rest, convexUY(outline));
-    bin.addPair(key, raise(bin, key, parts.inside, 0.003));
-    rest = parts.outside;
-  }
-  return rest;
-}
-
 // --- Lower body --------------------------------------------------------------
 
 /** Top edge of the dark lower cladding around the car, including the kick ahead of the rear wheel. */
@@ -96,18 +57,6 @@ function claddingEdge(): (u: number) => number {
   };
 }
 
-function cutWheelArches(bin: Bin, body: Patch): Patch {
-  let rest = body;
-  for (const [z0, depth] of [[WHEEL.frontZ, 0.42], [WHEEL.rearZ, 0.32]]) {
-    const opening = split(rest, (_x, y, z) => Math.hypot(y - WHEEL.radius, z - z0) - WHEEL.archRadius);
-    // Pushing the cut-out inwards gives a wheel well that follows the arch lip exactly
-    const well = extrude(opening.inside, -depth, (v) => v < 1e-6);
-    bin.addPair('gap', well.top, well.walls);
-    rest = opening.outside;
-  }
-  return rest;
-}
-
 function buildCladding(bin: Bin, body: Patch): Patch {
   const edge = claddingEdge();
   const parts = split(body, (_x, y, z, u) =>
@@ -119,7 +68,7 @@ function buildCladding(bin: Bin, body: Patch): Patch {
   );
   let clad = raise(bin, 'clad', parts.inside, CLAD_THICKNESS);
 
-  const inlay = (key: BriaMaterialKey, outline: Outline, lift: number) => {
+  const inlay = (key: CarMaterialKey, outline: Outline, lift: number) => {
     const cut = carve(clad, convexUY(outline));
     bin.addPair(key, raise(bin, key, cut.inside, lift));
     clad = cut.outside;
@@ -276,7 +225,7 @@ function openCabinFloor(body: Patch): Patch {
 }
 
 export function buildBodyPanels(bin: Bin): void {
-  let body = cutWheelArches(bin, openCabinFloor(buildLowerBody()));
+  let body = cutWheelArches(bin, openCabinFloor(buildLowerBody()), WHEEL);
   body = buildCladding(bin, body);
   body = buildFrontFascia(bin, body);
   body = buildRearFascia(bin, body);
@@ -286,17 +235,7 @@ export function buildBodyPanels(bin: Bin): void {
 
 // --- Greenhouse --------------------------------------------------------------
 
-type Band = [number, number];
-
 const rear = (d: number) => CABIN_U - d;
-
-/** Rectangle in cabin surface space. */
-const cabinRect = ([u0, u1]: Band, [v0, v1]: Band): Field[] => [
-  (_x, _y, _z, u) => u0 - u,
-  (_x, _y, _z, u) => u - u1,
-  (_x, _y, _z, _u, v) => v0 - v,
-  (_x, _y, _z, _u, v) => v - v1,
-];
 
 export function buildCabinPanels(bin: Bin): void {
   let shell = buildCabin();

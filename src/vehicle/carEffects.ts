@@ -5,6 +5,7 @@ import { WHEEL } from './bria/shape';
 import { CarModelOptions, CarRig, createFoxtronBriaRig } from './carModel';
 import { CarState, VehicleType } from './carPhysics';
 import { createMgHsRig } from './mgHsModel';
+import { WHEEL as MGHS_WHEEL } from './mghs/shape';
 import { createSportScooterRig, ScooterRig } from './scooterModel';
 
 export const BRIA_COLORS = {
@@ -54,8 +55,8 @@ export class CarVisualController {
     new THREE.Vector3(WHEEL.x, 0.08, WHEEL.rearZ),
   ];
   private readonly mgHsRearWheelOffsets: [THREE.Vector3, THREE.Vector3] = [
-    new THREE.Vector3(-0.89, 0.08, 1.38),
-    new THREE.Vector3(0.89, 0.08, 1.38),
+    new THREE.Vector3(-MGHS_WHEEL.x, 0.08, MGHS_WHEEL.rearZ),
+    new THREE.Vector3(MGHS_WHEEL.x, 0.08, MGHS_WHEEL.rearZ),
   ];
   private readonly bikeRearWheelOffset = new THREE.Vector3(0, 0.06, 0.53);
   private readonly scooterRearWheelOffset = new THREE.Vector3(0, 0.07, 0.66);
@@ -329,7 +330,7 @@ export class CarVisualController {
       this.scooterRig.setBrakeIntensity(brakeIntensity);
       this.scooterRig.updateAnimation(dt, state.speed, state.steerAngle, state.leanAngle);
     } else if (state.vehicleType === 'mghs') {
-      this.updateCarRig(this.mgHsRig, dt, state, 0.375, brakeIntensity);
+      this.updateCarRig(this.mgHsRig, dt, state, MGHS_WHEEL.radius, brakeIntensity);
     } else {
       this.updateCarRig(
         this.rig,

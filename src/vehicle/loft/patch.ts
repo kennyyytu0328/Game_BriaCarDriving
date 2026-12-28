@@ -1,7 +1,7 @@
 import * as THREE from 'three';
 
 /**
- * Tiny surface-modelling kernel for the Bria.
+ * Tiny surface-modelling kernel shared by the fully modelled cars.
  *
  * Body panels are cut out of one smooth lofted surface instead of being stacked boxes, so panel
  * gaps, lamps, glass and cladding all follow the same curvature and keep continuous reflections.
