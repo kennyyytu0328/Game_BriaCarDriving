@@ -215,7 +215,7 @@ function addSpoiler(bin: Bin): void {
     const x = at(i);
     const t = Math.min(1, j / (rows - 2));
     const [y, z] = topPoint(x, t);
-    return j === rows - 1 ? [tuck(x, t), y - 0.012, z + 0.004, 0, 0] : [tuck(x, t), y, z, 0, 0];
+    return j === rows - 1 ? [tuck(x, t), y - 0.045, z, 0, 0] : [tuck(x, t), y, z, 0, 0];
   }, [0, 1.3, 1.7]));
 
   bin.addPair('gloss', gridPatch(cols, rows, (i, j) => {
