@@ -190,29 +190,46 @@ export class CarVisualController {
   }
 
   /**
-   * Toggle paint/team theme for whichever vehicle is currently active (bound to Key C).
+   * Returns true if the active vehicle is currently using its alternate paint/livery.
    */
-  public togglePaintColor(): string {
+  public isAltPaint(type: VehicleType = this.activeVehicle): boolean {
+    if (type === 'scooter') return this.isScooterWhite;
+    if (type === 'bike') return this.isBikeAltTheme;
+    if (type === 'mghs') return this.isMgHsWhite;
+    return this.isBriaWhite;
+  }
+
+  /**
+   * Directly sets primary (false) or alternate (true) paint/team theme for active vehicle.
+   */
+  public setPaintAlt(isAlt: boolean): string {
     if (this.activeVehicle === 'scooter') {
-      this.isScooterWhite = !this.isScooterWhite;
+      this.isScooterWhite = isAlt;
       this.scooterRig.setThemeColor(this.isScooterWhite);
       return this.isScooterWhite ? 'YAMAHA 珍珠白' : 'YAMAHA 消光黑灰';
     }
     if (this.activeVehicle === 'bike') {
-      this.isBikeAltTheme = !this.isBikeAltTheme;
+      this.isBikeAltTheme = isAlt;
       this.bikeRig.setThemeColor(this.isBikeAltTheme);
       return this.isBikeAltTheme ? 'GIANT 白紅車隊版' : 'GIANT 消光黑金隊版';
     }
     if (this.activeVehicle === 'mghs') {
-      this.isMgHsWhite = !this.isMgHsWhite;
+      this.isMgHsWhite = isAlt;
       this.mgHsRig.setBodyColor(
         this.isMgHsWhite ? MGHS_COLORS.PEARL_WHITE : MGHS_COLORS.GUNMETAL
       );
       return this.isMgHsWhite ? 'MG HS 珍珠白' : 'MG HS 電幻鐵灰';
     }
-    this.isBriaWhite = !this.isBriaWhite;
+    this.isBriaWhite = isAlt;
     this.rig.setBodyColor(this.isBriaWhite ? BRIA_COLORS.WHITE : BRIA_COLORS.SAGE_MINT);
     return this.isBriaWhite ? 'FOXTRON BRIA 極光白' : 'FOXTRON BRIA 鼠尾草薄荷綠';
+  }
+
+  /**
+   * Toggle paint/team theme for whichever vehicle is currently active (bound to Key C).
+   */
+  public togglePaintColor(): string {
+    return this.setPaintAlt(!this.isAltPaint());
   }
 
   /**

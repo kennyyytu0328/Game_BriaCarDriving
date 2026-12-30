@@ -4,841 +4,627 @@
     <meta charset="UTF-8" />
     <meta
       name="viewport"
-      content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no, viewport-fit=cover"
+      content="width=device-width, initial-scale=1.0, viewport-fit=cover"
     />
-    <title>Tai-9 Drift: 北宜九彎十八拐 3D</title>
-    <style>
-      * {
-        box-sizing: border-box;
-        margin: 0;
-        padding: 0;
-        user-select: none;
-        -webkit-user-select: none;
-        touch-action: none;
-      }
-
-      html,
-      body {
-        width: 100%;
-        height: 100%;
-        overflow: hidden;
-        background: #1a242c;
-        font-family: 'Segoe UI', system-ui, -apple-system, 'Noto Sans TC', sans-serif;
-        color: #f3f6f9;
-      }
-
-      #app {
-        position: relative;
-        width: 100%;
-        height: 100%;
-      }
-
-      canvas#game-canvas {
-        display: block;
-        width: 100%;
-        height: 100%;
-      }
-
-      /* HUD Overlay */
-      #hud {
-        position: fixed;
-        inset: 0;
-        pointer-events: none;
-        display: flex;
-        flex-direction: column;
-        justify-content: space-between;
-        padding: 18px 22px;
-        z-index: 10;
-      }
-
-      .hud-top {
-        display: flex;
-        justify-content: space-between;
-        align-items: flex-start;
-        gap: 16px;
-      }
-
-      .panel {
-        background: rgba(14, 21, 28, 0.62);
-        border: 1px solid rgba(255, 255, 255, 0.14);
-        backdrop-filter: blur(8px);
-        border-radius: 10px;
-        padding: 10px 14px;
-        box-shadow: 0 6px 20px rgba(0, 0, 0, 0.28);
-      }
-
-      .title-badge {
-        display: flex;
-        align-items: center;
-        gap: 10px;
-        margin-bottom: 8px;
-      }
-
-      .route-shield {
-        display: inline-flex;
-        align-items: center;
-        justify-content: center;
-        width: 30px;
-        height: 30px;
-        border-radius: 7px;
-        background: #1956b3;
-        border: 2px solid #f4f7fb;
-        font-weight: 800;
-        font-size: 13px;
-        color: #fff;
-      }
-
-      .route-name {
-        font-size: 13px;
-        font-weight: 700;
-        letter-spacing: 0.04em;
-        color: #dce7f1;
-      }
-
-      .route-sub {
-        font-size: 11px;
-        color: #93a7b8;
-      }
-
-      .timer-grid {
-        display: grid;
-        grid-template-columns: auto auto;
-        gap: 4px 16px;
-        font-variant-numeric: tabular-nums;
-      }
-
-      .timer-label {
-        font-size: 11px;
-        text-transform: uppercase;
-        letter-spacing: 0.08em;
-        color: #8fa3b4;
-      }
-
-      .timer-value {
-        font-size: 18px;
-        font-weight: 700;
-        color: #ffffff;
-        text-align: right;
-      }
-
-      .timer-value.best {
-        color: #ffd166;
-      }
-
-      .checkpoint-toast {
-        position: fixed;
-        top: 84px;
-        left: 50%;
-        transform: translateX(-50%) translateY(-10px);
-        opacity: 0;
-        transition: opacity 0.25s ease, transform 0.25s ease;
-        background: rgba(18, 28, 38, 0.82);
-        border: 1px solid rgba(255, 209, 102, 0.6);
-        border-radius: 999px;
-        padding: 8px 20px;
-        font-size: 14px;
-        font-weight: 700;
-        letter-spacing: 0.06em;
-        color: #ffd166;
-        pointer-events: none;
-        z-index: 15;
-      }
-
-      .checkpoint-toast.show {
-        opacity: 1;
-        transform: translateX(-50%) translateY(0);
-      }
-
-      /* Drift Banner */
-      #drift-panel {
-        position: fixed;
-        top: 132px;
-        left: 50%;
-        transform: translateX(-50%) scale(0.92);
-        opacity: 0;
-        transition: opacity 0.16s ease, transform 0.16s ease;
-        text-align: center;
-        pointer-events: none;
-        z-index: 12;
-      }
-
-      #drift-panel.active {
-        opacity: 1;
-        transform: translateX(-50%) scale(1);
-      }
-
-      .drift-tag {
-        font-size: 12px;
-        font-weight: 800;
-        letter-spacing: 0.22em;
-        color: #ff9f1c;
-        text-shadow: 0 2px 10px rgba(255, 159, 28, 0.5);
-      }
-
-      .drift-score {
-        font-size: 32px;
-        font-weight: 900;
-        font-variant-numeric: tabular-nums;
-        color: #fff;
-        text-shadow: 0 4px 16px rgba(0, 0, 0, 0.65);
-      }
-
-      .drift-mult {
-        display: inline-block;
-        margin-left: 8px;
-        padding: 2px 8px;
-        border-radius: 6px;
-        background: #ff6b35;
-        font-size: 14px;
-        font-weight: 800;
-        vertical-align: middle;
-      }
-
-      /* Minimap */
-      .minimap-wrap {
-        padding: 8px;
-        display: flex;
-        flex-direction: column;
-        align-items: center;
-        gap: 4px;
-      }
-
-      #minimap {
-        width: 156px;
-        height: 156px;
-        border-radius: 8px;
-        background: rgba(9, 14, 19, 0.65);
-      }
-
-      .minimap-caption {
-        font-size: 10px;
-        letter-spacing: 0.08em;
-        color: #93a7b8;
-      }
-
-      /* Bottom HUD */
-      .hud-bottom {
-        display: flex;
-        justify-content: space-between;
-        align-items: flex-end;
-        gap: 16px;
-      }
-
-      .controls-hint {
-        font-size: 11px;
-        color: #c5d3df;
-        line-height: 1.45;
-        padding: 7px 11px;
-        opacity: 0.86;
-      }
-
-      .controls-hint kbd {
-        display: inline-block;
-        padding: 1px 5px;
-        margin: 0 2px;
-        border-radius: 4px;
-        background: rgba(255, 255, 255, 0.14);
-        border: 1px solid rgba(255, 255, 255, 0.22);
-        font-family: inherit;
-        font-size: 10px;
-        font-weight: 700;
-        color: #fff;
-      }
-
-      .hud-actions {
-        display: flex;
-        flex-wrap: wrap;
-        gap: 6px;
-        margin-top: 8px;
-        pointer-events: auto;
-      }
-
-      .hud-drawer {
-        display: contents;
-      }
-
-      .menu-toggle-btn {
-        display: none;
-      }
-
-      .hud-btn {
-        background: rgba(255, 255, 255, 0.12);
-        color: #f3f6f9;
-        border: 1px solid rgba(255, 255, 255, 0.22);
-        border-radius: 6px;
-        padding: 5px 9px;
-        font-size: 12px;
-        font-weight: 600;
-        cursor: pointer;
-        transition: background 0.15s ease;
-        white-space: nowrap;
-      }
-
-      .hud-btn:hover {
-        background: rgba(255, 255, 255, 0.22);
-      }
-
-      /* Speedometer Cluster */
-      #speedo-panel {
-        display: flex;
-        align-items: flex-end;
-        gap: 14px;
-        min-width: 210px;
-        transition: transform 0.05s linear;
-      }
-
-      .gear-box {
-        width: 44px;
-        height: 44px;
-        border-radius: 8px;
-        background: rgba(255, 159, 28, 0.18);
-        border: 1px solid rgba(255, 159, 28, 0.65);
-        display: flex;
-        flex-direction: column;
-        align-items: center;
-        justify-content: center;
-      }
-
-      .gear-label {
-        font-size: 9px;
-        color: #ffd166;
-        letter-spacing: 0.08em;
-      }
-
-      .gear-value {
-        font-size: 20px;
-        font-weight: 900;
-        line-height: 1;
-        color: #fff;
-      }
-
-      .speed-block {
-        flex: 1;
-        text-align: right;
-      }
-
-      .speed-value {
-        font-size: 42px;
-        font-weight: 900;
-        line-height: 0.95;
-        font-variant-numeric: tabular-nums;
-      }
-
-      .speed-unit {
-        font-size: 11px;
-        letter-spacing: 0.12em;
-        color: #8fa3b4;
-      }
-
-      .rpm-bar {
-        width: 100%;
-        height: 6px;
-        border-radius: 999px;
-        background: rgba(255, 255, 255, 0.12);
-        margin-top: 8px;
-        overflow: hidden;
-      }
-
-      .rpm-fill {
-        height: 100%;
-        width: 10%;
-        background: linear-gradient(90deg, #2ec4b6, #ffd166 72%, #ef476f);
-        transition: width 0.05s linear;
-      }
-
-      .total-drift {
-        font-size: 12px;
-        color: #ffd166;
-        margin-top: 6px;
-        text-align: right;
-        font-variant-numeric: tabular-nums;
-      }
-
-      /* Mobile Touch Controls (ergonomic corner clusters, transparent so car & road stay clear) */
-      #mobile-controls {
-        position: fixed;
-        left: max(12px, env(safe-area-inset-left));
-        right: max(12px, env(safe-area-inset-right));
-        bottom: max(12px, env(safe-area-inset-bottom));
-        display: none;
-        justify-content: space-between;
-        align-items: flex-end;
-        pointer-events: none;
-        z-index: 20;
-      }
-
-      .touch-group {
-        display: flex;
-        align-items: flex-end;
-        gap: 8px;
-        pointer-events: auto;
-      }
-
-      .touch-right-cluster {
-        display: flex;
-        flex-direction: column;
-        align-items: flex-end;
-        gap: 8px;
-        pointer-events: auto;
-      }
-
-      .touch-pedal-row {
-        display: flex;
-        align-items: flex-end;
-        gap: 8px;
-      }
-
-      .touch-btn {
-        width: 54px;
-        height: 54px;
-        border-radius: 50%;
-        background: rgba(12, 18, 26, 0.36);
-        border: 1.5px solid rgba(255, 255, 255, 0.34);
-        color: rgba(255, 255, 255, 0.92);
-        font-size: 14px;
-        font-weight: 800;
-        display: flex;
-        align-items: center;
-        justify-content: center;
-        backdrop-filter: blur(4px);
-        -webkit-backdrop-filter: blur(4px);
-        box-shadow: 0 4px 12px rgba(0, 0, 0, 0.22);
-        transition: background 0.08s ease, border-color 0.08s ease, transform 0.08s ease;
-      }
-
-      .touch-btn.active {
-        background: rgba(255, 159, 28, 0.68);
-        border-color: #ffd166;
-        transform: scale(0.95);
-      }
-
-      .touch-btn.gas {
-        width: 60px;
-        height: 60px;
-        border-color: rgba(46, 196, 182, 0.75);
-        background: rgba(14, 34, 34, 0.42);
-        font-size: 13px;
-      }
-
-      .touch-btn.brk {
-        width: 48px;
-        height: 48px;
-        border-color: rgba(239, 71, 111, 0.72);
-        background: rgba(34, 14, 20, 0.4);
-        font-size: 11px;
-      }
-
-      .touch-btn.drift {
-        width: 46px;
-        height: 46px;
-        border-color: rgba(255, 107, 53, 0.78);
-        background: rgba(36, 20, 12, 0.4);
-        font-size: 10px;
-      }
-
-      /* Mobile / Compact Responsive HUD: keep center & lower car viewport unobstructed! */
-      @media (pointer: coarse), (max-width: 860px), (max-height: 520px) {
-        .kb-only {
-          display: none;
-        }
-
-        #mobile-controls {
-          display: flex;
-        }
-
-        .controls-hint {
-          display: none;
-        }
-
-        #hud {
-          padding: max(8px, env(safe-area-inset-top)) max(10px, env(safe-area-inset-right))
-            max(8px, env(safe-area-inset-bottom)) max(10px, env(safe-area-inset-left));
-        }
-
-        .hud-top {
-          gap: 8px;
-          align-items: flex-start;
-        }
-
-        /* Compact translucent top-left telemetry + quick switcher */
-        .info-panel {
-          padding: 6px 9px;
-          border-radius: 10px;
-          background: rgba(12, 18, 25, 0.46);
-          border-color: rgba(255, 255, 255, 0.14);
-          backdrop-filter: blur(6px);
-          position: relative;
-        }
-
-        .title-badge {
-          gap: 6px;
-          margin-bottom: 4px;
-        }
-
-        .route-shield {
-          width: 22px;
-          height: 22px;
-          border-radius: 5px;
-          border-width: 1.5px;
-          font-size: 10px;
-          flex-shrink: 0;
-        }
-
-        .route-name {
-          font-size: 11px;
-          letter-spacing: 0.02em;
-        }
-
-        .route-sub {
-          display: none;
-        }
-
-        /* Single-line inline lap & time readout */
-        .timer-grid {
-          display: flex;
-          align-items: baseline;
-          gap: 6px;
-          flex-wrap: nowrap;
-        }
-
-        .timer-label {
-          font-size: 9px;
-        }
-
-        .timer-value {
-          font-size: 13px;
-        }
-
-        .best-row-item {
-          display: none;
-        }
-
-        .hud-actions {
-          margin-top: 5px;
-          gap: 5px;
-          align-items: center;
-          flex-wrap: nowrap;
-        }
-
-        .hud-btn {
-          padding: 3px 7px;
-          font-size: 11px;
-          border-radius: 5px;
-          background: rgba(255, 255, 255, 0.14);
-        }
-
-        .menu-toggle-btn {
-          display: inline-flex;
-          align-items: center;
-          justify-content: center;
-          min-width: 28px;
-        }
-
-        /* Collapsible settings drawer on mobile so 4 buttons don't block the road */
-        .hud-drawer {
-          display: none;
-          position: absolute;
-          top: calc(100% + 6px);
-          left: 0;
-          flex-direction: column;
-          gap: 5px;
-          min-width: 136px;
-          padding: 8px;
-          border-radius: 10px;
-          background: rgba(12, 18, 26, 0.84);
-          border: 1px solid rgba(255, 255, 255, 0.18);
-          backdrop-filter: blur(10px);
-          box-shadow: 0 8px 24px rgba(0, 0, 0, 0.45);
-          z-index: 30;
-        }
-
-        .hud-drawer.open {
-          display: flex;
-        }
-
-        .hud-drawer .hud-btn {
-          width: 100%;
-          text-align: left;
-          padding: 6px 9px;
-          font-size: 12px;
-        }
-
-        /* Ultra-compact minimap in top-right corner */
-        .minimap-wrap {
-          padding: 4px;
-          border-radius: 10px;
-          background: rgba(12, 18, 25, 0.42);
-        }
-
-        #minimap {
-          width: 68px;
-          height: 68px;
-          border-radius: 7px;
-          background: rgba(9, 14, 19, 0.42);
-        }
-
-        .minimap-caption {
-          display: none;
-        }
-
-        /* Move speedometer to a razor-slim top pill so it NEVER covers the car or stacks over pedals! */
-        .hud-bottom {
-          display: contents;
-        }
-
-        #speedo-panel {
-          position: fixed;
-          top: max(8px, env(safe-area-inset-top));
-          left: 0;
-          right: 0;
-          margin: 0 auto;
-          width: fit-content;
-          min-width: 0;
-          padding: 5px 10px;
-          gap: 8px;
-          align-items: center;
-          border-radius: 999px;
-          background: rgba(12, 18, 25, 0.48);
-          border: 1px solid rgba(255, 255, 255, 0.15);
-          z-index: 12;
-        }
-
-        .gear-box {
-          width: 26px;
-          height: 26px;
-          border-radius: 6px;
-        }
-
-        .gear-label {
-          display: none;
-        }
-
-        .gear-value {
-          font-size: 14px;
-        }
-
-        .speed-block {
-          display: flex;
-          align-items: baseline;
-          gap: 4px;
-          flex-wrap: wrap;
-          max-width: 96px;
-        }
-
-        .speed-value {
-          font-size: 22px;
-          line-height: 1;
-        }
-
-        .speed-unit {
-          font-size: 9px;
-          letter-spacing: 0.06em;
-        }
-
-        .rpm-bar {
-          width: 100%;
-          height: 3px;
-          margin-top: 3px;
-        }
-
-        .total-drift {
-          display: none;
-        }
-
-        .checkpoint-toast {
-          top: 64px;
-          padding: 5px 14px;
-          font-size: 12px;
-        }
-
-        #drift-panel {
-          top: 96px;
-        }
-
-        .drift-score {
-          font-size: 24px;
-        }
-      }
-
-      /* Portrait phones: place compact speed pill neatly below top-right minimap so top bar never collides */
-      @media (max-width: 600px) and (orientation: portrait) {
-        #speedo-panel {
-          left: auto;
-          right: max(10px, env(safe-area-inset-right));
-          margin: 0;
-          top: calc(max(8px, env(safe-area-inset-top)) + 82px);
-          border-radius: 10px;
-          padding: 4px 8px;
-        }
-
-        .route-name {
-          display: none;
-        }
-
-        .title-badge {
-          margin-bottom: 0;
-        }
-
-        .info-panel {
-          display: flex;
-          flex-direction: column;
-          gap: 4px;
-        }
-
-        .info-top-row {
-          display: flex;
-          align-items: center;
-          gap: 6px;
-        }
-      }
-
-      /* Short landscape phones: tighten vertical spacing even further */
-      @media (max-height: 460px) and (orientation: landscape) {
-        .title-badge {
-          display: none;
-        }
-
-        .info-panel {
-          display: flex;
-          align-items: center;
-          gap: 8px;
-          padding: 4px 8px;
-        }
-
-        .hud-actions {
-          margin-top: 0;
-        }
-
-        #minimap {
-          width: 60px;
-          height: 60px;
-        }
-
-        .touch-btn {
-          width: 48px;
-          height: 48px;
-        }
-
-        .touch-btn.gas {
-          width: 56px;
-          height: 56px;
-        }
-
-        .touch-btn.brk {
-          width: 44px;
-          height: 44px;
-        }
-
-        .touch-btn.drift {
-          width: 42px;
-          height: 42px;
-        }
-      }
-    </style>
+    <meta name="theme-color" content="#080d14" />
+    <title>TAI-9 DRIFT・北宜九彎十八拐 3D</title>
+    <link rel="preconnect" href="https://fonts.googleapis.com" />
+    <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
+    <link
+      href="https://fonts.googleapis.com/css2?family=Chakra+Petch:ital,wght@0,500;0,600;0,700;1,700&family=JetBrains+Mono:wght@600;700&family=Noto+Sans+TC:wght@500;700;900&display=swap"
+      rel="stylesheet"
+    />
   </head>
-  <body>
+  <body data-ui-state="launch" data-route="tai9">
     <div id="app">
+      <!-- 3D WebGL Viewport -->
       <canvas id="game-canvas"></canvas>
 
+      <!-- Dynamic Screen-Space Motion & Feedback FX Layer -->
+      <div id="fx-layer" aria-hidden="true">
+        <canvas id="fx-speedlines"></canvas>
+        <div id="fx-vignette"></div>
+        <div id="fx-drift-glow"></div>
+        <div id="fx-impact-flash"></div>
+      </div>
+
+      <!-- =================================================================
+           1. LIVE 3D SHOWROOM LAUNCH OVERLAY (Forza / GT7 Style)
+      ================================================================== -->
+      <section id="launch-overlay" role="dialog" aria-modal="true" aria-label="主選單">
+        <div class="launch-backdrop"></div>
+        <div class="launch-shell">
+          <!-- Left Editorial Column (keeps right/center 3D vehicle open!) -->
+          <div class="launch-column">
+            <header class="launch-header">
+              <div class="studio-eyebrow">
+                <span class="live-dot"></span>
+                <span>TAIWAN TOUGE EDITION</span>
+                <span class="eyebrow-sep">//</span>
+                <span>3D WEBGL</span>
+              </div>
+
+              <div class="brand-lockup">
+                <div id="launch-route-shield" class="hero-shield">台9</div>
+                <div class="brand-text">
+                  <h1 class="brand-title">TAI-9 <span>DRIFT</span></h1>
+                  <p id="launch-route-tag" class="brand-sub">MOUNTAIN TOUGE・北宜公路・九彎十八拐</p>
+                </div>
+              </div>
+            </header>
+
+            <!-- Route Quick Selector -->
+            <div class="launch-section">
+              <div class="section-kicker">
+                <span>SELECT ROUTE</span>
+                <span class="kicker-zh">選擇賽道</span>
+              </div>
+              <div id="launch-route-list" class="launch-route-list"></div>
+            </div>
+
+            <!-- Vehicle Quick Selector & Live Spec Card -->
+            <div class="launch-section">
+              <div class="section-kicker">
+                <span>GARAGE SHOWROOM</span>
+                <span class="kicker-zh">座駕與塗裝</span>
+              </div>
+              <div id="launch-vehicle-list" class="launch-vehicle-list"></div>
+              <div id="launch-spec-card" class="launch-spec-card"></div>
+            </div>
+
+            <!-- Launch CTA Row -->
+            <div class="launch-cta-row">
+              <button id="btn-start-run" class="cta-primary" type="button">
+                <span class="cta-shine"></span>
+                <span class="cta-icon">▶</span>
+                <span class="cta-text">
+                  <strong>START RUN</strong>
+                  <small>立即跑山出發</small>
+                </span>
+                <kbd class="cta-kbd kb-only">ENTER</kbd>
+              </button>
+
+              <button
+                id="btn-launch-garage"
+                class="cta-secondary"
+                type="button"
+                aria-label="進階設定與操控"
+                title="操控與電台設定"
+              >
+                <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
+                  <circle cx="12" cy="12" r="3" />
+                  <path
+                    d="M19.4 15a1.65 1.65 0 0 0 .33 1.82l.06.06a2 2 0 1 1-2.83 2.83l-.06-.06a1.65 1.65 0 0 0-1.82-.33 1.65 1.65 0 0 0-1 1.51V21a2 2 0 1 1-4 0v-.09a1.65 1.65 0 0 0-1-1.51 1.65 1.65 0 0 0-1.82.33l-.06.06a2 2 0 1 1-2.83-2.83l.06-.06a1.65 1.65 0 0 0 .33-1.82 1.65 1.65 0 0 0-1.51-1H3a2 2 0 1 1 0-4h.09a1.65 1.65 0 0 0 1.51-1 1.65 1.65 0 0 0-.33-1.82l-.06-.06a2 2 0 1 1 2.83-2.83l.06.06a1.65 1.65 0 0 0 1.82.33H9a1.65 1.65 0 0 0 1-1.51V3a2 2 0 1 1 4 0v.09a1.65 1.65 0 0 0 1 1.51 1.65 1.65 0 0 0 1.82-.33l.06-.06a2 2 0 1 1 2.83 2.83l-.06.06a1.65 1.65 0 0 0-.33 1.82V9a1.65 1.65 0 0 0 1.51 1H21a2 2 0 1 1 0 4h-.09a1.65 1.65 0 0 0-1.51 1Z"
+                  />
+                </svg>
+                <span>設定</span>
+              </button>
+            </div>
+          </div>
+
+          <!-- Floating Right Showroom Hint -->
+          <div class="showroom-badge kb-only" aria-hidden="true">
+            <span class="showroom-ring"></span>
+            <span>LIVE 3D SHOWROOM</span>
+          </div>
+        </div>
+      </section>
+
+      <!-- =================================================================
+           2. PAUSE / GARAGE COMMAND DECK OVERLAY
+      ================================================================== -->
+      <section id="garage-overlay" role="dialog" aria-modal="true" aria-label="車庫與賽事設定">
+        <div class="garage-backdrop"></div>
+        <div class="garage-deck">
+          <header class="garage-header">
+            <div class="garage-title-group">
+              <span class="garage-kicker">RACE CONTROL &amp; GARAGE</span>
+              <h2 class="garage-title">車庫與賽事中控台</h2>
+            </div>
+            <button id="btn-garage-close" class="icon-close-btn" type="button" aria-label="關閉">
+              <span class="kb-only">ESC</span>
+              <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2">
+                <path d="M18 6 6 18M6 6l12 12" />
+              </svg>
+            </button>
+          </header>
+
+          <!-- Navigation Tabs -->
+          <nav class="garage-tabs" role="tablist">
+            <button class="garage-tab-btn" type="button" data-tab="route" role="tab">
+              <span>路線</span><small>ROUTE</small>
+            </button>
+            <button class="garage-tab-btn active" type="button" data-tab="garage" role="tab">
+              <span>車庫</span><small>GARAGE</small>
+            </button>
+            <button class="garage-tab-btn" type="button" data-tab="audio" role="tab">
+              <span>視角電台</span><small>CAM &amp; BGM</small>
+            </button>
+            <button class="garage-tab-btn" type="button" data-tab="controls" role="tab">
+              <span>操控</span><small>CONTROLS</small>
+            </button>
+          </nav>
+
+          <!-- Scrollable Content Body -->
+          <div class="garage-body">
+            <!-- TAB 1: ROUTES & ATMOSPHERE -->
+            <div class="garage-panel-pane" data-pane="route">
+              <div id="garage-route-grid" class="garage-route-grid"></div>
+              <div id="garage-light-section" class="deck-subblock">
+                <div class="deck-subblock-title">ATMOSPHERE・光影與時段</div>
+                <div id="garage-light-buttons" class="pill-choice-row"></div>
+              </div>
+            </div>
+
+            <!-- TAB 2: GARAGE VEHICLES, PAINT & BIKE POSE -->
+            <div class="garage-panel-pane active" data-pane="garage">
+              <div id="garage-vehicle-grid" class="garage-vehicle-grid"></div>
+              <div class="deck-subblock">
+                <div class="deck-subblock-title">LIVERY・專屬塗裝</div>
+                <div id="garage-paint-row" class="garage-paint-row"></div>
+              </div>
+              <div id="garage-pose-section" class="deck-subblock" style="display: none">
+                <div class="deck-subblock-title">CYCLIST POSTURE・公路車騎姿</div>
+                <div id="garage-pose-grid" class="pill-choice-row wrap"></div>
+              </div>
+            </div>
+
+            <!-- TAB 3: CAMERA & AUDIO -->
+            <div class="garage-panel-pane" data-pane="audio">
+              <div class="deck-subblock">
+                <div class="deck-subblock-title">CAMERA PERSPECTIVE・駕駛視角 (K)</div>
+                <div id="garage-camera-grid" class="cam-choice-grid"></div>
+              </div>
+              <div class="deck-subblock">
+                <div class="deck-subblock-title">IN-CAR RADIO・背景音樂電台 (M)</div>
+                <div id="garage-bgm-grid" class="radio-grid"></div>
+              </div>
+              <div class="deck-subblock">
+                <div class="deck-subblock-title">AUDIO MIXER・音效開關</div>
+                <div class="switch-list">
+                  <button id="toggle-sfx" class="switch-row on" type="button" aria-pressed="true">
+                    <div>
+                      <strong>引擎與環境音效 (SFX)</strong>
+                      <small>排氣聲浪、輪胎尖叫、海岸浪潮</small>
+                    </div>
+                    <span class="switch-pill"><span class="switch-state">ON</span></span>
+                  </button>
+                  <button
+                    id="toggle-ui-sound"
+                    class="switch-row on"
+                    type="button"
+                    aria-pressed="true"
+                  >
+                    <div>
+                      <strong>介面與賽事提示音 (UI AUDIO)</strong>
+                      <small>選單微互動音效、檢查點與甩尾結算提示</small>
+                    </div>
+                    <span class="switch-pill"><span class="switch-state">ON</span></span>
+                  </button>
+                </div>
+              </div>
+            </div>
+
+            <!-- TAB 4: CONTROLS (MOBILE PRO + DESKTOP KEYS) -->
+            <div class="garage-panel-pane" data-pane="controls">
+              <div class="deck-subblock">
+                <div class="deck-subblock-title">TOUCH STEERING MODE・行動觸控轉向模式</div>
+                <div class="steer-mode-grid">
+                  <button id="btn-steer-pad" class="mode-card active" type="button">
+                    <div class="mode-card-icon">◀ ▶</div>
+                    <strong>精準滑動按鍵</strong>
+                    <small>拇指左右滑移不斷觸，激烈過彎最直覺</small>
+                  </button>
+                  <button id="btn-steer-wheel" class="mode-card" type="button">
+                    <div class="mode-card-icon">◎</div>
+                    <strong>擬真類比方向盤</strong>
+                    <small>無段比例轉向手感，精細控制過彎角度</small>
+                  </button>
+                </div>
+              </div>
+
+              <div class="deck-subblock">
+                <div class="deck-subblock-title">ASSIST &amp; HAPTICS・駕駛輔助與震動</div>
+                <div class="switch-list">
+                  <button id="toggle-auto-gas" class="switch-row" type="button" aria-pressed="false">
+                    <div>
+                      <strong>自動油門 (AUTO-GAS)</strong>
+                      <small>手機單手輕鬆巡航，專注轉向、煞車與甩尾</small>
+                    </div>
+                    <span class="switch-pill"><span class="switch-state">OFF</span></span>
+                  </button>
+                  <button
+                    id="toggle-haptics"
+                    class="switch-row on"
+                    type="button"
+                    aria-pressed="true"
+                  >
+                    <div>
+                      <strong>觸覺震動回饋 (HAPTICS)</strong>
+                      <small>換檔、按鍵與甩尾起手震動回饋（支援裝置）</small>
+                    </div>
+                    <span class="switch-pill"><span class="switch-state">ON</span></span>
+                  </button>
+                </div>
+              </div>
+
+              <div class="deck-subblock kb-only-block">
+                <div class="deck-subblock-title">DESKTOP KEYBOARD・鍵盤快捷鍵一覽</div>
+                <div class="keybind-grid">
+                  <div><kbd>W A S D</kbd> / <kbd>↑ ↓ ← →</kbd><span>駕駛操控</span></div>
+                  <div><kbd>SPACE</kbd><span>手煞車甩尾</span></div>
+                  <div><kbd>ESC</kbd><span>車庫與選單</span></div>
+                  <div><kbd>K</kbd><span>切換駕駛視角</span></div>
+                  <div><kbd>T</kbd><span>快速切換賽道</span></div>
+                  <div><kbd>V</kbd><span>快速切換座駕</span></div>
+                  <div><kbd>C</kbd><span>切換車身塗裝</span></div>
+                  <div><kbd>L</kbd><span>切換光影時段</span></div>
+                  <div><kbd>P</kbd><span>切換公路車騎姿</span></div>
+                  <div><kbd>M</kbd><span>切換 BGM 電台</span></div>
+                  <div><kbd>R</kbd><span>重置回起點</span></div>
+                </div>
+              </div>
+            </div>
+          </div>
+
+          <footer class="garage-footer">
+            <button id="btn-garage-reset" class="deck-btn-ghost" type="button">
+              ↺ 重置本圈
+            </button>
+            <button id="btn-garage-resume" class="deck-btn-primary" type="button">
+              ▶ 繼續馳騁 RESUME
+            </button>
+          </footer>
+        </div>
+      </section>
+
+      <!-- =================================================================
+           3. WORLD-CLASS IN-RACE MOTORSPORT HUD
+      ================================================================== -->
       <div id="checkpoint-toast" class="checkpoint-toast"></div>
 
-      <div id="drift-panel">
-        <div class="drift-tag">DRIFT</div>
-        <div>
-          <span id="drift-current" class="drift-score">0</span>
-          <span id="drift-mult" class="drift-mult">x1.0</span>
+      <!-- Rally / Touge Upcoming Corner Callout -->
+      <div id="corner-callout" class="corner-callout" data-severity="medium" data-dir="left">
+        <div id="corner-arrow" class="corner-arrow">◀</div>
+        <div class="corner-meta">
+          <div id="corner-label" class="corner-label">急左彎</div>
+          <div id="corner-dist" class="corner-dist">65m</div>
         </div>
       </div>
 
+      <!-- Active Drift Combo Banner -->
+      <div id="drift-panel">
+        <div class="drift-header-row">
+          <span id="drift-tag" class="drift-tag">CLEAN SLIDE</span>
+          <span id="drift-angle" class="drift-angle">24°</span>
+        </div>
+        <div class="drift-main-row">
+          <span id="drift-current" class="drift-score">0</span>
+          <span id="drift-mult" class="drift-mult">×1.0</span>
+        </div>
+        <div class="drift-decay-track">
+          <div id="drift-decay-fill" class="drift-decay-fill"></div>
+        </div>
+      </div>
+      <div id="drift-bank-popup" class="drift-bank-popup">+1,200 BANKED</div>
+
+      <!-- Lap Complete Celebration Banner -->
+      <div id="lap-summary-banner" class="lap-summary-banner">
+        <div class="lap-summary-rank-wrap">
+          <span class="lap-summary-rank-lbl">RANK</span>
+          <span id="lap-summary-rank" class="lap-summary-rank">S</span>
+        </div>
+        <div class="lap-summary-info">
+          <div id="lap-summary-title" class="lap-summary-title">LAP 1 COMPLETE</div>
+          <div id="lap-summary-time" class="lap-summary-time">01:42.58</div>
+          <div class="lap-summary-meta">
+            <span id="lap-summary-delta" class="lap-summary-delta faster">-0.45s vs BEST</span>
+            <span class="meta-sep">•</span>
+            <span id="lap-summary-drift" class="lap-summary-drift">4,280 PTS</span>
+          </div>
+        </div>
+      </div>
+
+      <!-- Main Perimeter HUD -->
       <div id="hud">
+        <!-- TOP ROW -->
         <div class="hud-top">
-          <div class="panel info-panel">
-            <div class="info-top-row">
-              <div class="title-badge">
+          <!-- Top-Left: Timing Tower + Garage Button -->
+          <div class="telemetry-tower">
+            <div class="tower-top-row">
+              <button
+                id="btn-hud-garage"
+                class="hud-menu-pill"
+                type="button"
+                aria-label="開啟車庫與設定選單"
+              >
+                <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2">
+                  <path d="M4 6h16M4 12h16M4 18h10" />
+                </svg>
+                <span class="menu-pill-text">車庫</span>
+              </button>
+
+              <div class="route-identity">
                 <div id="route-shield" class="route-shield">台9</div>
-                <div>
+                <div class="route-copy">
                   <div id="route-name" class="route-name">北宜公路・九彎十八拐</div>
                   <div id="route-sub" class="route-sub">Tai-9 Drift: Bei-Yi Mountain Pass</div>
                 </div>
               </div>
-              <div class="timer-grid">
-                <span class="timer-label">Lap</span>
-                <span id="lap-counter" class="timer-value">1</span>
-                <span class="timer-label">Time</span>
-                <span id="lap-time" class="timer-value">00:00.00</span>
-                <span class="timer-label best-row-item">Best</span>
-                <span id="best-time" class="timer-value best best-row-item">--:--.--</span>
-              </div>
             </div>
-            <div class="hud-actions">
-              <button id="btn-route" class="hud-btn" type="button">
-                路線: 北宜台9<span class="kb-only"> (T)</span>
-              </button>
-              <button id="btn-vehicle" class="hud-btn" type="button">
-                座駕: Bria<span class="kb-only"> (V)</span>
-              </button>
-              <button id="btn-menu" class="hud-btn menu-toggle-btn" type="button" aria-label="設定選單">
-                ⚙
-              </button>
-              <div id="hud-drawer" class="hud-drawer">
-                <button id="btn-light" class="hud-btn" type="button" style="display: none">
-                  陽光: 晴空藍天<span class="kb-only"> (L)</span>
-                </button>
-                <button id="btn-pose" class="hud-btn" type="button" style="display: none">
-                  騎姿: 自動 (坐/搖/趴)<span class="kb-only"> (P)</span>
-                </button>
-                <button id="btn-paint" class="hud-btn" type="button">
-                  塗裝<span class="kb-only"> (C)</span>
-                </button>
-                <button id="btn-bgm" class="hud-btn" type="button">
-                  BGM: Eurobeat<span class="kb-only"> (M)</span>
-                </button>
-                <button id="btn-audio" class="hud-btn" type="button">SFX: ON</button>
-                <button id="btn-reset" class="hud-btn" type="button">
-                  Reset<span class="kb-only"> (R)</span>
-                </button>
+
+            <div class="tower-timing">
+              <div class="timing-cell lap-cell">
+                <span class="t-label">LAP</span>
+                <span id="lap-counter" class="t-val accent">1</span>
+              </div>
+              <div class="timing-cell time-cell">
+                <span class="t-label">TIME</span>
+                <span id="lap-time" class="t-val mono">00:00.00</span>
+              </div>
+              <div class="timing-cell best-cell">
+                <span class="t-label">BEST</span>
+                <span id="best-time" class="t-val mono gold">--:--.--</span>
+              </div>
+              <span id="split-delta" class="split-delta">-0.12s</span>
+            </div>
+
+            <!-- Live Course Progress Bar + Elevation -->
+            <div class="tower-progress-wrap">
+              <div class="progress-bar-track">
+                <div id="track-progress-fill" class="progress-bar-fill"></div>
+                <div id="checkpoint-pips" class="checkpoint-pips"></div>
+              </div>
+              <div class="elevation-readout">
+                <span>ALT <strong id="hud-altitude">74m</strong></span>
+                <span>SLOPE <strong id="hud-grade">+0%</strong></span>
               </div>
             </div>
           </div>
 
-          <div class="panel minimap-wrap">
-            <canvas id="minimap" width="156" height="156"></canvas>
-            <div id="minimap-caption" class="minimap-caption">ROUTE 9 HAIRPINS</div>
+          <!-- Mobile Slim Center Speed Pill (only visible on compact/touch screens) -->
+          <div id="mobile-speed-pill" class="mobile-speed-pill">
+            <div class="m-gear-badge"><span id="mobile-gear-value">1</span></div>
+            <div class="m-speed-col">
+              <div class="m-speed-line">
+                <span id="mobile-speed-value" class="m-speed-num">0</span>
+                <span class="m-speed-unit">KM/H</span>
+              </div>
+              <div class="m-rpm-track"><div id="mobile-rpm-fill" class="m-rpm-fill"></div></div>
+            </div>
+            <div class="m-quick-btns">
+              <button id="mobile-quick-cam" class="m-mini-btn" type="button" title="切換視角">
+                <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
+                  <path d="M23 19a2 2 0 0 1-2 2H3a2 2 0 0 1-2-2V8a2 2 0 0 1 2-2h4l2-3h6l2 3h4a2 2 0 0 1 2 2z" />
+                  <circle cx="12" cy="13" r="4" />
+                </svg>
+                <span id="mobile-quick-cam-label">追尾</span>
+              </button>
+              <button
+                id="mobile-quick-pose"
+                class="m-mini-btn"
+                type="button"
+                style="display: none"
+                title="切換騎姿"
+              >
+                <span>騎姿</span>
+              </button>
+            </div>
           </div>
+
+          <!-- Top-Right: High-DPI Interactive Radar Minimap -->
+          <button
+            id="minimap-card"
+            class="minimap-card"
+            type="button"
+            title="點擊切換雷達旋轉 / 全圖視角"
+          >
+            <div class="minimap-canvas-frame">
+              <canvas id="minimap"></canvas>
+              <span id="minimap-mode-badge" class="minimap-mode-badge">RADAR</span>
+            </div>
+            <div id="minimap-caption" class="minimap-caption">ROUTE 9 HAIRPINS</div>
+          </button>
         </div>
 
+        <!-- BOTTOM ROW (Desktop Quick Dock + Curved Motorsport Tachometer) -->
         <div class="hud-bottom">
-          <div class="panel controls-hint">
-            <kbd>WASD</kbd>/<kbd>↑↓←→</kbd> 操控 &nbsp; <kbd>Space</kbd> 甩尾 &nbsp; <kbd>T</kbd> 路線 &nbsp;
-            <kbd>L</kbd> 陽光 &nbsp; <kbd>V</kbd> 座駕 &nbsp; <kbd>P</kbd> 騎姿 &nbsp; <kbd>C</kbd> 塗裝 &nbsp;
-            <kbd>M</kbd> BGM &nbsp; <kbd>R</kbd> 重置
+          <!-- Bottom-Left: Sleek Desktop Command Pill Bar -->
+          <div class="quick-dock" aria-label="快捷工具列">
+            <button id="dock-btn-garage" class="dock-pill accent" type="button">
+              <kbd>ESC</kbd><span>車庫選單</span>
+            </button>
+            <button id="dock-btn-route" class="dock-pill" type="button">
+              <kbd>T</kbd><span id="dock-route-val">北宜台9</span>
+            </button>
+            <button id="dock-btn-vehicle" class="dock-pill" type="button">
+              <kbd>V</kbd><span id="dock-vehicle-val">Foxtron Bria</span>
+            </button>
+            <button id="dock-btn-paint" class="dock-pill" type="button">
+              <kbd>C</kbd><span>塗裝</span>
+            </button>
+            <button id="dock-btn-cam" class="dock-pill" type="button">
+              <kbd>K</kbd><span id="dock-cam-val">動態追尾</span>
+            </button>
+            <button id="dock-btn-light" class="dock-pill" type="button" style="display: none">
+              <kbd>L</kbd><span id="dock-light-val">晴空藍天</span>
+            </button>
+            <button id="dock-btn-pose" class="dock-pill" type="button" style="display: none">
+              <kbd>P</kbd><span id="dock-pose-val">自動</span>
+            </button>
+            <button id="dock-btn-bgm" class="dock-pill" type="button">
+              <kbd>M</kbd><span id="dock-bgm-val">EUROBEAT</span>
+            </button>
+            <button id="dock-btn-reset" class="dock-pill" type="button" title="重置回起點">
+              <kbd>R</kbd><span>重置</span>
+            </button>
           </div>
 
-          <div id="speedo-panel" class="panel">
-            <div class="gear-box">
-              <span class="gear-label">GEAR</span>
-              <span id="gear-value" class="gear-value">1</span>
+          <!-- Bottom-Right: Pro Curved SVG Motorsport Tachometer Cluster -->
+          <div id="speedo-panel" class="tach-cluster">
+            <!-- Shift LED Strip -->
+            <div id="shift-leds" class="shift-leds" aria-hidden="true"></div>
+
+            <div class="tach-main">
+              <!-- Side Mini Telemetry: Throttle/Brake Bars + G-Force Circle -->
+              <div class="tach-side-telemetry">
+                <div class="gforce-box" title="G-Force">
+                  <span class="gforce-cross-h"></span>
+                  <span class="gforce-cross-v"></span>
+                  <span id="gforce-dot" class="gforce-dot"></span>
+                  <span class="gforce-lbl">G</span>
+                </div>
+                <div class="pedal-bars">
+                  <div class="pbar-col">
+                    <div class="pbar-track"><div id="bar-brake-fill" class="pbar-fill brk"></div></div>
+                    <span>B</span>
+                  </div>
+                  <div class="pbar-col">
+                    <div class="pbar-track"><div id="bar-throttle-fill" class="pbar-fill thr"></div></div>
+                    <span>T</span>
+                  </div>
+                </div>
+              </div>
+
+              <!-- Curved 240° SVG Tachometer Dial -->
+              <div class="tach-dial">
+                <svg class="tach-svg" viewBox="0 0 200 200" aria-hidden="true">
+                  <defs>
+                    <linearGradient id="rpmGrad" x1="0%" y1="100%" x2="100%" y2="0%">
+                      <stop offset="0%" stop-color="#00e5ff" />
+                      <stop offset="62%" stop-color="#ffb703" />
+                      <stop offset="88%" stop-color="#ff4d6d" />
+                      <stop offset="100%" stop-color="#ff1e42" />
+                    </linearGradient>
+                  </defs>
+                  <!-- Background Track Arc (240 deg starting at 150 deg) -->
+                  <circle
+                    class="tach-track"
+                    cx="100"
+                    cy="100"
+                    r="82"
+                    fill="none"
+                    stroke-width="11"
+                    stroke-dasharray="343.5 515.2"
+                    transform="rotate(150 100 100)"
+                  />
+                  <!-- Tick Ring -->
+                  <circle
+                    class="tach-ticks"
+                    cx="100"
+                    cy="100"
+                    r="69"
+                    fill="none"
+                    stroke-width="4"
+                    stroke-dasharray="2 12.3"
+                    transform="rotate(150 100 100)"
+                  />
+                  <!-- Redline Warning Segment -->
+                  <circle
+                    class="tach-redline"
+                    cx="100"
+                    cy="100"
+                    r="82"
+                    fill="none"
+                    stroke-width="11"
+                    stroke-dasharray="68 515.2"
+                    stroke-dashoffset="-275.5"
+                    transform="rotate(150 100 100)"
+                  />
+                  <!-- Live Glowing RPM Fill Arc -->
+                  <circle
+                    id="rpm-arc-fill"
+                    class="tach-fill"
+                    cx="100"
+                    cy="100"
+                    r="82"
+                    fill="none"
+                    stroke="url(#rpmGrad)"
+                    stroke-width="11"
+                    stroke-linecap="round"
+                    stroke-dasharray="343.5 515.2"
+                    stroke-dashoffset="290"
+                    transform="rotate(150 100 100)"
+                  />
+                </svg>
+
+                <div class="tach-readout">
+                  <div class="gear-pill">
+                    <span class="gear-kicker">GEAR</span>
+                    <span id="gear-value" class="gear-value">1</span>
+                  </div>
+                  <div id="speed-value" class="speed-value">0</div>
+                  <div class="speed-unit">KM/H</div>
+                </div>
+              </div>
             </div>
-            <div class="speed-block">
-              <div id="speed-value" class="speed-value">0</div>
-              <div class="speed-unit">KM/H</div>
-              <div class="rpm-bar"><div id="rpm-fill" class="rpm-fill"></div></div>
-              <div id="total-drift" class="total-drift">DRIFT PTS: 0</div>
+
+            <!-- Footer Strip: Vehicle Telemetry + Drift Points & Tier -->
+            <div class="tach-footer">
+              <div class="extra-telemetry-chip">
+                <span id="telemetry-extra-label" class="et-lbl">GRIP</span>
+                <strong id="telemetry-extra-val" class="et-val">OPTIMAL</strong>
+              </div>
+              <div class="drift-total-chip">
+                <span id="drift-tier-badge" class="tier-badge">ROOKIE</span>
+                <span class="drift-total-val"><strong id="total-drift">0</strong> PTS</span>
+              </div>
             </div>
           </div>
         </div>
       </div>
 
-      <div id="mobile-controls">
-        <div class="touch-group">
-          <button class="touch-btn" data-control="left" type="button" aria-label="左轉">◀</button>
-          <button class="touch-btn" data-control="right" type="button" aria-label="右轉">▶</button>
+      <!-- =================================================================
+           4. PRO MOBILE TOUCH CONTROLS (Dual Mode: Slide-Pad / Analog Wheel)
+      ================================================================== -->
+      <div id="mobile-controls" data-steer-mode="pad">
+        <!-- Left Hand: Precision Slide-Across Pad OR Virtual Steering Wheel -->
+        <div class="touch-left-zone">
+          <!-- Mode A: Sculpted Slide-Across Directional Pad -->
+          <div id="touch-steer-pad" class="touch-steer-pad" aria-label="左右轉向操控區">
+            <div class="touch-steer-bar">
+              <div id="touch-steer-bar-fill" class="touch-steer-bar-fill"></div>
+            </div>
+            <div class="touch-pad-buttons">
+              <div class="steer-key left" data-control="left" aria-label="左轉">
+                <svg viewBox="0 0 24 24" fill="currentColor"><path d="M15 5 6 12l9 7V5z" /></svg>
+              </div>
+              <div class="steer-key right" data-control="right" aria-label="右轉">
+                <svg viewBox="0 0 24 24" fill="currentColor"><path d="M9 5l9 7-9 7V5z" /></svg>
+              </div>
+            </div>
+          </div>
+
+          <!-- Mode B: Analog Virtual Steering Wheel -->
+          <div id="touch-steer-wheel" class="touch-steer-wheel" aria-label="擬真方向盤轉向">
+            <div id="touch-wheel-disc" class="wheel-disc">
+              <span class="wheel-top-stripe"></span>
+              <span class="wheel-spoke-l"></span>
+              <span class="wheel-spoke-r"></span>
+              <span class="wheel-spoke-b"></span>
+              <span class="wheel-hub">9</span>
+            </div>
+          </div>
         </div>
-        <div class="touch-right-cluster">
-          <button class="touch-btn drift" data-control="handbrake" type="button">DRIFT</button>
-          <div class="touch-pedal-row">
-            <button class="touch-btn brk" data-control="brake" type="button">BRK</button>
-            <button class="touch-btn gas" data-control="throttle" type="button">GAS</button>
+
+        <!-- Right Hand: Ergonomic Drift Trigger + Sculpted Brake & Gas Pedals -->
+        <div class="touch-right-zone">
+          <button class="touch-drift-btn" data-control="handbrake" type="button">
+            <span class="drift-btn-ring"></span>
+            <strong>DRIFT</strong>
+            <small>甩尾</small>
+          </button>
+
+          <div class="touch-pedals">
+            <button class="pedal-btn brake" data-control="brake" type="button">
+              <span class="pedal-tread"></span>
+              <strong>BRK</strong>
+            </button>
+            <button class="pedal-btn gas" data-control="throttle" type="button">
+              <span class="pedal-tread"></span>
+              <strong>GAS</strong>
+              <span class="auto-gas-badge">AUTO</span>
+            </button>
           </div>
         </div>
       </div>

@@ -1,7 +1,8 @@
 import * as THREE from 'three';
 import { AudioEngine } from './core/audio';
-import { CameraRig } from './core/cameraRig';
-import { InputManager } from './core/input';
+import { BgmTrackId } from './core/bgm';
+import { CAMERA_VIEW_LABELS, CameraRig, CameraViewMode } from './core/cameraRig';
+import { InputManager, MobileSteerMode } from './core/input';
 import { buildCoastalOcean, CoastalOceanHandle } from './environment/ocean';
 import { buildOldStreetEnvironment, OldStreetHandle } from './environment/oldStreet';
 import { buildRoadsideProps } from './environment/props';
@@ -21,9 +22,12 @@ import { buildTerrain } from './track/terrain';
 import { buildTrackMeshes } from './track/trackBuilder';
 import { createTrackData, TrackData } from './track/trackData';
 import { HudController } from './ui/hud';
-import { BIKE_POSE_LABELS } from './vehicle/bikeModel';
+import { GarageTab, MenuController, MenuSnapshot } from './ui/menuController';
+import './ui/styles.css';
+import { UiSoundEngine } from './ui/uiSounds';
+import { BIKE_POSE_LABELS, BikePoseMode } from './vehicle/bikeModel';
 import { CarVisualController } from './vehicle/carEffects';
-import { CarPhysics } from './vehicle/carPhysics';
+import { CarPhysics, VehicleType } from './vehicle/carPhysics';
 
 declare global {
   interface Window {
@@ -160,83 +164,56 @@ function initGame(): void {
   rebuildWorld(track);
   applyAtmosphere(currentRouteId, routeLightMode);
 
-  // 4. Vehicle Physics, Visuals & Chase Camera
+  // 4. Vehicle Physics, Visuals & Cinematic Chase/Showroom Camera
   const carPhysics = new CarPhysics(track);
   const carVisual = new CarVisualController(scene);
   const cameraRig = new CameraRig(window.innerWidth / window.innerHeight, window.innerHeight);
+  cameraRig.setShowroomMode(true, true);
   cameraRig.snapToCar(carPhysics.state);
 
   window.loadBriaGlbOverride = (url, options) => carVisual.loadBriaGlbOverride(url, options);
 
-  // 5. Input, Audio & HUD
+  // 5. Input, Audio, UI Sound Synth, HUD & Showroom/Garage Menu
   const inputManager = new InputManager();
-  const audioEngine = new AudioEngine();
-  const hud = new HudController(track);
+  inputManager.setDrivingBlocked(true);
 
-  const unlockAudio = () => audioEngine.unlock();
+  const audioEngine = new AudioEngine();
+  const uiSounds = new UiSoundEngine();
+
+  const unlockAudio = () => {
+    audioEngine.unlock();
+    uiSounds.unlock();
+  };
   window.addEventListener('keydown', unlockAudio, { once: true });
   window.addEventListener('pointerdown', unlockAudio, { once: true });
 
-  // UI action buttons
-  const drawerEl = document.getElementById('hud-drawer');
-  const menuBtn = document.getElementById('btn-menu') as HTMLButtonElement | null;
-  if (menuBtn && drawerEl) {
-    menuBtn.addEventListener('click', (e) => {
-      e.stopPropagation();
-      drawerEl.classList.toggle('open');
-    });
-    canvas.addEventListener('pointerdown', () => {
-      drawerEl.classList.remove('open');
-    });
-  }
+  let menuController!: MenuController;
 
-  const routeBtn = document.getElementById('btn-route') as HTMLButtonElement | null;
-  const lightBtn = document.getElementById('btn-light') as HTMLButtonElement | null;
-  const vehicleBtn = document.getElementById('btn-vehicle') as HTMLButtonElement | null;
-  const poseBtn = document.getElementById('btn-pose') as HTMLButtonElement | null;
-  const bgmBtn = document.getElementById('btn-bgm') as HTMLButtonElement | null;
+  const getMenuSnapshot = (): MenuSnapshot => ({
+    routeId: currentRouteId,
+    lightMode: routeLightMode,
+    vehicleType: carVisual.getVehicleType(),
+    isAltPaint: carVisual.isAltPaint(),
+    bikePoseMode: carPhysics.state.bikePoseMode,
+    cameraViewMode: cameraRig.getViewMode(),
+    bgmTrackId: audioEngine.bgm.getTrackId(),
+    sfxMuted: audioEngine.isMuted(),
+    uiSoundEnabled: uiSounds.isEnabled(),
+    mobileSteerMode: inputManager.getMobileSteerMode(),
+    autoGas: inputManager.getAutoGas(),
+    hapticsEnabled: inputManager.getHapticsEnabled(),
+  });
 
-  const syncRouteButtons = () => {
-    if (routeBtn) {
-      routeBtn.innerHTML = `路線: ${ROUTE_CONFIGS[currentRouteId].shortLabel}<span class="kb-only"> (T)</span>`;
-    }
-    if (lightBtn) {
-      const supportsLight = currentRouteId === 'coastal' || currentRouteId === 'oldstreet';
-      lightBtn.style.display = supportsLight ? '' : 'none';
-      if (currentRouteId === 'oldstreet') {
-        lightBtn.innerHTML = `時段: ${OLDSTREET_LIGHT_LABELS[routeLightMode]}<span class="kb-only"> (L)</span>`;
-      } else {
-        lightBtn.innerHTML = `陽光: ${COASTAL_LIGHT_LABELS[routeLightMode]}<span class="kb-only"> (L)</span>`;
-      }
-    }
+  const syncMenu = () => {
+    menuController?.sync(getMenuSnapshot());
   };
 
-  const syncPoseButton = () => {
-    if (!poseBtn) return;
-    const isBike = carVisual.getVehicleType() === 'bike';
-    poseBtn.style.display = isBike ? '' : 'none';
-    if (isBike) {
-      const label = BIKE_POSE_LABELS[carPhysics.state.bikePoseMode];
-      poseBtn.innerHTML = `騎姿: ${label}<span class="kb-only"> (P)</span>`;
-    }
-  };
+  const hud = new HudController(track, uiSounds, syncMenu);
 
-  const syncVehicleButton = () => {
-    if (vehicleBtn) {
-      vehicleBtn.innerHTML = `座駕: ${carVisual.getVehicleLabel()}<span class="kb-only"> (V)</span>`;
-    }
-    syncPoseButton();
-  };
-
-  const syncBgmButton = () => {
-    if (bgmBtn) {
-      bgmBtn.innerHTML = `BGM: ${audioEngine.bgm.getTrackLabel()}<span class="kb-only"> (M)</span>`;
-    }
-  };
-
-  const switchRoute = () => {
-    const idx = ROUTE_ORDER.indexOf(currentRouteId);
-    currentRouteId = ROUTE_ORDER[(idx + 1) % ROUTE_ORDER.length];
+  // Action handlers shared between Keyboard, Quick Dock, Launch Showroom & Garage Deck
+  const selectRoute = (nextRouteId: RouteId, showNotification = true) => {
+    if (nextRouteId === currentRouteId) return;
+    currentRouteId = nextRouteId;
     track = createTrackData(currentRouteId);
     rebuildWorld(track);
     applyAtmosphere(currentRouteId, routeLightMode);
@@ -250,70 +227,182 @@ function initGame(): void {
     hud.setTrack(track);
     audioEngine.setRouteMode(currentRouteId);
 
-    syncRouteButtons();
-    syncVehicleButton();
-    syncBgmButton();
-    drawerEl?.classList.remove('open');
-    hud.showToast(`切換路線：${cfg.routeName}`, 2.2);
+    syncMenu();
+    if (showNotification && menuController.getUiState() === 'driving') {
+      hud.showToast(`切換路線：${cfg.routeName}`, 2.0);
+    }
+  };
+
+  const cycleRoute = () => {
+    const idx = ROUTE_ORDER.indexOf(currentRouteId);
+    selectRoute(ROUTE_ORDER[(idx + 1) % ROUTE_ORDER.length], true);
+  };
+
+  const selectLight = (mode: CoastalLightMode) => {
+    if (currentRouteId !== 'coastal' && currentRouteId !== 'oldstreet') return;
+    routeLightMode = mode;
+    applyAtmosphere(currentRouteId, routeLightMode);
+    syncMenu();
+    if (menuController.getUiState() === 'driving') {
+      const label =
+        currentRouteId === 'oldstreet'
+          ? `老街時段：${OLDSTREET_LIGHT_LABELS[routeLightMode]}`
+          : `陽光氛圍：${COASTAL_LIGHT_LABELS[routeLightMode]}`;
+      hud.showToast(label, 1.6);
+    }
   };
 
   const toggleRouteLight = () => {
     if (currentRouteId !== 'coastal' && currentRouteId !== 'oldstreet') return;
-    routeLightMode = routeLightMode === 'sunny' ? 'sunset' : 'sunny';
-    applyAtmosphere(currentRouteId, routeLightMode);
-    syncRouteButtons();
-    if (currentRouteId === 'oldstreet') {
-      hud.showToast(`老街時段：${OLDSTREET_LIGHT_LABELS[routeLightMode]}`, 1.6);
-    } else {
-      hud.showToast(`陽光氛圍：${COASTAL_LIGHT_LABELS[routeLightMode]}`, 1.6);
+    selectLight(routeLightMode === 'sunny' ? 'sunset' : 'sunny');
+  };
+
+  const selectVehicle = (type: VehicleType, showNotification = true) => {
+    carVisual.setVehicleType(type);
+    carPhysics.setVehicleType(type);
+    syncMenu();
+    if (showNotification && menuController.getUiState() === 'driving') {
+      hud.showToast(`切換座駕：${carVisual.getVehicleLabel()}`, 1.6);
     }
   };
 
-  const switchVehicle = () => {
+  const cycleVehicle = () => {
     const nextType = carVisual.toggleVehicle();
     carPhysics.setVehicleType(nextType);
-    syncVehicleButton();
+    syncMenu();
     hud.showToast(`切換座駕：${carVisual.getVehicleLabel()}`, 1.6);
+  };
+
+  const selectPaint = (isAlt: boolean) => {
+    const paintLabel = carVisual.setPaintAlt(isAlt);
+    syncMenu();
+    if (menuController.getUiState() === 'driving') {
+      hud.showToast(`塗裝切換：${paintLabel}`, 1.4);
+    }
+  };
+
+  const cyclePaint = () => {
+    const paintLabel = carVisual.togglePaintColor();
+    syncMenu();
+    hud.showToast(`塗裝切換：${paintLabel}`, 1.4);
+  };
+
+  const selectBikePose = (mode: BikePoseMode) => {
+    if (carVisual.getVehicleType() !== 'bike') return;
+    carPhysics.setBikePoseMode(mode);
+    syncMenu();
+    if (menuController.getUiState() === 'driving') {
+      hud.showToast(`騎乘姿勢：${BIKE_POSE_LABELS[mode]}`, 1.6);
+    }
   };
 
   const cycleBikePose = () => {
     if (carVisual.getVehicleType() !== 'bike') return;
     const nextMode = carPhysics.cycleBikePoseMode();
-    syncPoseButton();
+    syncMenu();
     hud.showToast(`騎乘姿勢：${BIKE_POSE_LABELS[nextMode]}`, 1.6);
   };
 
-  routeBtn?.addEventListener('click', switchRoute);
-  lightBtn?.addEventListener('click', toggleRouteLight);
-  vehicleBtn?.addEventListener('click', switchVehicle);
-  poseBtn?.addEventListener('click', cycleBikePose);
+  const selectCamera = (mode: CameraViewMode) => {
+    cameraRig.setViewMode(mode);
+    syncMenu();
+    if (menuController.getUiState() === 'driving') {
+      hud.showToast(`駕駛視角：${CAMERA_VIEW_LABELS[mode]}`, 1.4);
+    }
+  };
 
-  const paintBtn = document.getElementById('btn-paint') as HTMLButtonElement | null;
-  paintBtn?.addEventListener('click', () => {
-    const paintLabel = carVisual.togglePaintColor();
-    hud.showToast(`塗裝切換：${paintLabel}`, 1.4);
-  });
+  const cycleCamera = () => {
+    const next = cameraRig.cycleViewMode();
+    syncMenu();
+    hud.showToast(`駕駛視角：${CAMERA_VIEW_LABELS[next]}`, 1.4);
+  };
 
-  bgmBtn?.addEventListener('click', () => {
-    audioEngine.cycleBgmTrack();
-    syncBgmButton();
-    hud.showToast(`BGM：${audioEngine.bgm.getTrackLabel()}`, 1.4);
-  });
-
-  const audioBtn = document.getElementById('btn-audio') as HTMLButtonElement | null;
-  audioBtn?.addEventListener('click', () => {
+  const selectBgm = (id: BgmTrackId) => {
     audioEngine.unlock();
-    const muted = audioEngine.toggleMute();
-    audioBtn.textContent = muted ? 'SFX: OFF' : 'SFX: ON';
-  });
+    audioEngine.bgm.setTrack(id);
+    syncMenu();
+    if (menuController.getUiState() === 'driving') {
+      hud.showToast(`BGM：${audioEngine.bgm.getTrackLabel()}`, 1.4);
+    }
+  };
 
-  const resetBtn = document.getElementById('btn-reset') as HTMLButtonElement | null;
-  resetBtn?.addEventListener('click', () => {
-    inputManager.triggerReset();
-    drawerEl?.classList.remove('open');
-  });
+  const cycleBgm = () => {
+    audioEngine.cycleBgmTrack();
+    syncMenu();
+    hud.showToast(`BGM：${audioEngine.bgm.getTrackLabel()}`, 1.4);
+  };
 
-  syncRouteButtons();
+  const resetLap = () => {
+    carPhysics.resetToTrack(track, 0);
+    cameraRig.snapToCar(carPhysics.state);
+    hud.resetLap();
+    hud.showToast('RESET TO START', 1.4);
+  };
+
+  const enterDrivingMode = (isFirstStart: boolean) => {
+    unlockAudio();
+    menuController.setUiState('driving');
+    cameraRig.setShowroomMode(false);
+    inputManager.setDrivingBlocked(false);
+    hud.resizeCanvases();
+    if (isFirstStart) {
+      hud.resetLap();
+      hud.showToast(`GO! ${ROUTE_CONFIGS[currentRouteId].routeName}`, 2.0);
+    }
+  };
+
+  const openGarage = (tab?: GarageTab) => {
+    menuController.setUiState('garage', tab);
+    cameraRig.setShowroomMode(true);
+    inputManager.setDrivingBlocked(true);
+    syncMenu();
+  };
+
+  menuController = new MenuController(
+    {
+      onStartRun: () => enterDrivingMode(true),
+      onResume: () => enterDrivingMode(false),
+      onOpenGarage: (tab) => openGarage(tab),
+      onSelectRoute: (r) => selectRoute(r, false),
+      onSelectVehicle: (v) => selectVehicle(v, false),
+      onSelectPaint: (alt) => selectPaint(alt),
+      onSelectLight: (m) => selectLight(m),
+      onSelectBikePose: (p) => selectBikePose(p),
+      onSelectCamera: (c) => selectCamera(c),
+      onSelectBgm: (b) => selectBgm(b),
+      onToggleSfx: () => {
+        audioEngine.unlock();
+        audioEngine.toggleMute();
+        syncMenu();
+      },
+      onToggleUiSound: () => {
+        uiSounds.setEnabled(!uiSounds.isEnabled());
+        syncMenu();
+      },
+      onResetLap: () => resetLap(),
+      onSelectMobileSteerMode: (mode: MobileSteerMode) => {
+        inputManager.setMobileSteerMode(mode);
+        syncMenu();
+      },
+      onToggleAutoGas: () => {
+        inputManager.setAutoGas(!inputManager.getAutoGas());
+        syncMenu();
+      },
+      onToggleHaptics: () => {
+        inputManager.setHapticsEnabled(!inputManager.getHapticsEnabled());
+        syncMenu();
+      },
+      onCycleCamera: cycleCamera,
+      onCycleBikePose: cycleBikePose,
+      onCyclePaint: cyclePaint,
+      onCycleBgm: cycleBgm,
+      onCycleVehicle: cycleVehicle,
+      onCycleRoute: cycleRoute,
+      onToggleLight: toggleRouteLight,
+    },
+    uiSounds
+  );
+  syncMenu();
 
   // Handle window resize
   window.addEventListener('resize', () => {
@@ -321,6 +410,7 @@ function initGame(): void {
     const h = window.innerHeight;
     renderer.setSize(w, h);
     cameraRig.resize(w, h);
+    hud.resizeCanvases();
   });
 
   // 6. Main 60 FPS Game Loop
@@ -335,49 +425,78 @@ function initGame(): void {
     elapsed += dt;
 
     const input = inputManager.update(dt);
-    if (input.resetPressed) {
-      carPhysics.resetToTrack(track, 0);
-      cameraRig.snapToCar(carPhysics.state);
-      hud.resetLap();
-      hud.showToast('RESET TO START', 1.4);
+    const uiState = menuController.getUiState();
+
+    // Launch screen quick-confirm via Enter
+    if (uiState === 'launch' && input.confirmPressed) {
+      uiSounds.playLaunch();
+      enterDrivingMode(true);
     }
 
-    if (input.toggleRoutePressed) {
-      switchRoute();
+    // ESC / Tab toggles Garage Command Deck
+    if (input.toggleMenuPressed) {
+      if (uiState === 'driving') {
+        uiSounds.playClick();
+        openGarage();
+      } else if (uiState === 'garage') {
+        uiSounds.playLaunch();
+        enterDrivingMode(false);
+      }
     }
 
-    if (input.toggleLightPressed) {
-      toggleRouteLight();
+    // Active driving hotkeys
+    if (uiState === 'driving') {
+      if (input.resetPressed) {
+        uiSounds.playClick();
+        resetLap();
+      }
+      if (input.toggleRoutePressed) {
+        uiSounds.playSelect();
+        cycleRoute();
+      }
+      if (input.toggleLightPressed) {
+        uiSounds.playClick();
+        toggleRouteLight();
+      }
+      if (input.toggleColorPressed) {
+        uiSounds.playClick();
+        cyclePaint();
+      }
+      if (input.toggleVehiclePressed) {
+        uiSounds.playSelect();
+        cycleVehicle();
+      }
+      if (input.toggleBikePosePressed) {
+        uiSounds.playClick();
+        cycleBikePose();
+      }
+      if (input.cycleCameraPressed) {
+        uiSounds.playClick();
+        cycleCamera();
+      }
+      if (input.cycleBgmPressed) {
+        uiSounds.playClick();
+        cycleBgm();
+      }
     }
 
-    if (input.toggleColorPressed) {
-      const paintLabel = carVisual.togglePaintColor();
-      hud.showToast(`塗裝切換：${paintLabel}`, 1.4);
+    const isPaused = uiState !== 'driving';
+
+    if (!isPaused) {
+      carPhysics.update(dt, input, track);
+      if (carPhysics.state.bikePoseAutoReverted) {
+        syncMenu();
+        hud.showToast('煞車退出特技：自動騎姿', 1.4);
+      }
+      if (carPhysics.state.collisionImpact > 0.35) {
+        inputManager.vibrate([18, 22, 14]);
+      }
     }
 
-    if (input.toggleVehiclePressed) {
-      switchVehicle();
-    }
-
-    if (input.toggleBikePosePressed) {
-      cycleBikePose();
-    }
-
-    if (input.cycleBgmPressed) {
-      audioEngine.cycleBgmTrack();
-      syncBgmButton();
-      hud.showToast(`BGM：${audioEngine.bgm.getTrackLabel()}`, 1.4);
-    }
-
-    carPhysics.update(dt, input, track);
-    if (carPhysics.state.bikePoseAutoReverted) {
-      syncPoseButton();
-      hud.showToast('煞車退出特技：自動騎姿', 1.4);
-    }
-    carVisual.update(dt, carPhysics.state);
+    carVisual.update(isPaused ? 0 : dt, carPhysics.state);
     cameraRig.update(dt, carPhysics.state);
-    audioEngine.update(dt, carPhysics.state, input.throttle);
-    hud.update(dt, carPhysics.state, track);
+    audioEngine.update(dt, carPhysics.state, isPaused ? 0 : input.throttle);
+    hud.update(dt, carPhysics.state, track, input, isPaused);
 
     if (coastalOcean) {
       coastalOcean.update(elapsed, cameraRig.camera.position);
