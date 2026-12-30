@@ -9,6 +9,7 @@ import {
   createShoe,
   createTorsoGeometry,
   NECK_BASE,
+  SHOULDER,
   WRIST_OFFSET,
 } from './riderBody';
 import {
@@ -30,7 +31,7 @@ const ROCK_CANCEL = 0.65;
 /** Share of the bar angle the shoulders follow, so the outer arm can reach. */
 const SHOULDER_FOLLOW = 0.6;
 /** Share of the torso lean kept by the neck; the skull joint levels the rest. */
-const NECK_LEAN = 0.8;
+const NECK_LEAN = 0.72;
 
 export interface CyclistRigHandle {
   update: (
@@ -94,7 +95,7 @@ export function buildProRoadCyclist(leanGroup: THREE.Group): CyclistRigHandle {
     side,
     ...createArm(armMat, riderGroup),
     hand: createGrippingHand(side, trimMat, skinMat),
-    shoulderLocal: new THREE.Vector3(side * 0.142, 0.414, 0.02),
+    shoulderLocal: new THREE.Vector3(side * SHOULDER.x, SHOULDER.y, SHOULDER.z),
   });
   const buildLeg = (side: -1 | 1) => ({
     side,
@@ -133,7 +134,7 @@ export function buildProRoadCyclist(leanGroup: THREE.Group): CyclistRigHandle {
       pelvisY: 0.995,
       pelvisZ: 0.275,
       torsoPitch: -1.1,
-      headWorldPitch: -0.2,
+      headWorldPitch: -0.14,
       handY: hoodWorldY,
       handZ: hoodWorldZ,
       handX: TCR_GEO.BAR_HALF_WIDTH,

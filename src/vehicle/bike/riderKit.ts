@@ -12,8 +12,8 @@ export const KIT = {
   WHITE: '#f2f3f5',
 } as const;
 
-/** Torso height range (torso-local Y, metres) that the jersey texture spans top to bottom. */
-export const TORSO_TOP = 0.545;
+/** Torso height range (metres along the spine, before it is bent) that the jersey texture spans top to bottom. */
+export const TORSO_TOP = 0.522;
 export const TORSO_BOTTOM = -0.095;
 
 /** Limb lengths and garment edges, in metres measured down the limb from the hip / shoulder. */
@@ -107,9 +107,9 @@ export function createJerseyTexture(): THREE.CanvasTexture {
 
   // Collar trim
   ctx.fillStyle = KIT.SHORTS;
-  ctx.fillRect(0, 0, size, yAt(0.505));
+  ctx.fillRect(0, 0, size, yAt(0.502));
   ctx.fillStyle = KIT.GOLD;
-  ctx.fillRect(0, yAt(0.507), size, 4);
+  ctx.fillRect(0, yAt(0.504), size, 4);
 
   // Rear pockets
   ctx.strokeStyle = 'rgba(0, 0, 0, 0.75)';

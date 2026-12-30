@@ -20,7 +20,7 @@ export function loftRings(
   rings: readonly Ring[],
   segments: number,
   frontBias = 0,
-  shape?: (point: THREE.Vector3) => void
+  shape?: (point: THREE.Vector3) => unknown
 ): THREE.BufferGeometry {
   const point = new THREE.Vector3();
   const positions: number[] = [];

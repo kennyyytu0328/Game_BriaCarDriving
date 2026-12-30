@@ -5,7 +5,7 @@ import { createHelmet } from './helmet';
 import { createFaceBumpTexture, createFaceTexture } from './faceTexture';
 
 /** Distance from the neck joint in the collar to the joint under the skull. */
-const NECK_LENGTH = 0.074;
+const NECK_LENGTH = 0.084;
 /** Head centre relative to the skull joint, which sits low and behind the jaw. */
 const HEAD_CENTRE = new THREE.Vector3(0, 0.062, -0.024);
 

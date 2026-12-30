@@ -6,22 +6,41 @@ import { bell, loftRings, resampleRows, type Ring } from './riderLoft';
 /** Garments stand this far proud of the skin so hems read as real edges. */
 const CLOTH = 0.0035;
 
-/** Neck joint inside the collar, in torso space. */
-export const NECK_BASE = new THREE.Vector3(0, 0.51, 0.026);
-/** Slope of the collar opening: front edge high, nape edge low. */
-const COLLAR_TILT = 0.3;
-/** Backward slope of the collar wall, so it hugs the raised neck. */
-const COLLAR_FOLLOW = 0.2;
+/** Torso height where the upper spine starts to rise toward the neck, and its curvature (rad/m). */
+const SPINE_BEND_START = 0.32;
+const SPINE_BEND = 1.6;
+
+/** Backward offset of the spine: rounded over the ribs, easing off toward the shoulders. */
+function spineOffset(y: number): number {
+  const { smoothstep } = THREE.MathUtils;
+  return 0.05 * smoothstep(y, 0, 0.3) - 0.018 * smoothstep(y, 0.3, 0.5);
+}
+
+/** Bends torso space along an arc, so the back flows up into the neck instead of ending flat. */
+function bendUpperSpine(point: THREE.Vector3): THREE.Vector3 {
+  const along = point.y - SPINE_BEND_START;
+  if (along <= 0) return point;
+  const angle = along * SPINE_BEND;
+  const z = point.z;
+  point.y = SPINE_BEND_START + Math.sin(angle) / SPINE_BEND - z * Math.sin(angle);
+  point.z = (1 - Math.cos(angle)) / SPINE_BEND + z * Math.cos(angle);
+  return point;
+}
+
+/** Neck and shoulder joints in torso space, carried along by the spine. */
+export const NECK_BASE = bendUpperSpine(new THREE.Vector3(0, 0.48, spineOffset(0.48)));
+export const SHOULDER = bendUpperSpine(new THREE.Vector3(0.143, 0.438, spineOffset(0.438) - 0.02));
 
 /** Slim athletic torso and pelvis, collar at the top. Rows: y, half width, front, back. */
 export function createTorsoGeometry(): THREE.BufferGeometry {
   const rows = [
-    [0.545, 0.055, 0.053, 0.06],
-    [0.512, 0.059, 0.056, 0.063],
-    [0.49, 0.082, 0.062, 0.074],
-    [0.462, 0.132, 0.079, 0.09],
-    [0.425, 0.148, 0.094, 0.103],
-    [0.37, 0.151, 0.106, 0.113],
+    [0.522, 0.053, 0.051, 0.057],
+    [0.507, 0.058, 0.055, 0.061],
+    [0.494, 0.076, 0.061, 0.068],
+    [0.478, 0.113, 0.069, 0.079], // trapezius slope
+    [0.456, 0.141, 0.081, 0.091],
+    [0.42, 0.149, 0.095, 0.103],
+    [0.37, 0.151, 0.106, 0.111],
     [0.29, 0.136, 0.1, 0.108],
     [0.2, 0.119, 0.087, 0.096],
     [0.11, 0.124, 0.085, 0.098],
@@ -30,24 +49,18 @@ export function createTorsoGeometry(): THREE.BufferGeometry {
     [-0.072, 0.092, 0.058, 0.08],
     [-0.095, 0.004, 0.004, 0.004],
   ];
-  const vAt = (y: number) => (y - TORSO_BOTTOM) / (TORSO_TOP - TORSO_BOTTOM);
-  const rings: Ring[] = resampleRows(rows, 5).map(([y, rx, front, back]) => ({
+  const ring = (y: number, rx: number, front: number, back: number): Ring => ({
     y,
     rx,
     front,
     back,
-    // Rounded cyclist's back
-    cz: Math.sin(THREE.MathUtils.clamp(y / 0.5, 0, 1) * Math.PI) * 0.046,
-    v: vAt(y),
-  }));
-  // Turn the collar inward so its opening has thickness
-  const inner = [0.515, 0.543].map((y) => ({ y, rx: 0.05, front: 0.048, back: 0.055, v: 1 }));
-  // Curl the upper spine back so the collar opens along the raised neck
-  return loftRings([...inner, ...rings], 40, 0, (point) => {
-    const curl = THREE.MathUtils.smoothstep(point.y, 0.4, 0.52);
-    point.y -= point.z * COLLAR_TILT * curl;
-    point.z += NECK_BASE.z * curl + Math.max(0, point.y - NECK_BASE.y) * COLLAR_FOLLOW;
+    cz: spineOffset(y),
+    v: (y - TORSO_BOTTOM) / (TORSO_TOP - TORSO_BOTTOM),
   });
+  const rings = resampleRows(rows, 5).map(([y, rx, front, back]) => ring(y, rx, front, back));
+  // Turn the collar inward so its opening has thickness
+  const inner = [0.494, 0.52].map((y) => ({ ...ring(y, 0.049, 0.047, 0.053), v: 1 }));
+  return loftRings([...inner, ...rings], 40, 0, bendUpperSpine);
 }
 
 interface Section {
