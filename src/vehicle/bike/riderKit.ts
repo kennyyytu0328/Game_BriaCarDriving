@@ -1,14 +1,11 @@
 import * as THREE from 'three';
+import type { CyclistKit } from '../outfits';
 
-/** Colours of the black / gold race kit worn by the rider. */
+/** Colours shared by every kit; jersey colours come from the chosen outfit. */
 export const KIT = {
   SKIN: '#e3ab85',
   SKIN_SHADE: '#c98a66',
-  FABRIC: '#1a1a1e',
   SHORTS: '#141518',
-  GOLD: '#c79a45',
-  RED: '#c22a2c',
-  CREAM: '#ead9ae',
   WHITE: '#f2f3f5',
 } as const;
 
@@ -47,13 +44,14 @@ export function hash(i: number): number {
   return s - Math.floor(s);
 }
 
-/** Tonal gold scrollwork woven into the black jersey fabric. */
-function paintScrollwork(ctx: Ctx, w: number, y0: number, y1: number, cell: number): void {
+/** Tonal scrollwork woven into the jersey fabric. */
+function paintScrollwork(ctx: Ctx, color: string, w: number, y0: number, y1: number, cell: number): void {
   ctx.save();
   ctx.beginPath();
   ctx.rect(0, y0, w, y1 - y0);
   ctx.clip();
-  ctx.strokeStyle = 'rgba(199, 154, 69, 0.34)';
+  ctx.strokeStyle = color;
+  ctx.globalAlpha = 0.34;
   ctx.lineCap = 'round';
   const s = cell / 100;
   for (let row = 0, y = y0; y < y1 + cell; y += cell * 0.86, row++) {
@@ -89,26 +87,26 @@ function paintScrollwork(ctx: Ctx, w: number, y0: number, y1: number, cell: numb
  * Jersey + bib pelvis. u = 0 / 1 is the front zip, 0.25 the right flank, 0.5 the spine,
  * 0.75 the left flank; v is linear in torso height.
  */
-export function createJerseyTexture(): THREE.CanvasTexture {
+export function createJerseyTexture(kit: CyclistKit): THREE.CanvasTexture {
   const size = 1024;
   const { canvas, ctx } = makeCanvas(size, size);
   const yAt = (h: number) => ((TORSO_TOP - h) / (TORSO_TOP - TORSO_BOTTOM)) * size;
   const hem = yAt(0.055);
 
-  ctx.fillStyle = KIT.FABRIC;
+  ctx.fillStyle = kit.fabric;
   ctx.fillRect(0, 0, size, size);
-  paintScrollwork(ctx, size, 0, hem, 128);
+  paintScrollwork(ctx, kit.accent, size, 0, hem, 128);
 
   // Plain bib shorts below the jersey hem
   ctx.fillStyle = KIT.SHORTS;
   ctx.fillRect(0, hem, size, size - hem);
-  ctx.fillStyle = KIT.GOLD;
+  ctx.fillStyle = kit.accent;
   ctx.fillRect(0, hem - 7, size, 5);
 
   // Collar trim
   ctx.fillStyle = KIT.SHORTS;
   ctx.fillRect(0, 0, size, yAt(0.502));
-  ctx.fillStyle = KIT.GOLD;
+  ctx.fillStyle = kit.accent;
   ctx.fillRect(0, yAt(0.504), size, 4);
 
   // Rear pockets
@@ -120,15 +118,15 @@ export function createJerseyTexture(): THREE.CanvasTexture {
   ctx.fillStyle = '#08080a';
   ctx.fillRect(0, 0, 7, hem);
   ctx.fillRect(size - 7, 0, 7, hem);
-  ctx.fillStyle = KIT.GOLD;
+  ctx.fillStyle = kit.accent;
   ctx.fillRect(0, 0, 2, hem);
   ctx.fillRect(size - 2, 0, 2, hem);
 
-  // Gold winged crest on the rider's left chest
+  // Winged crest on the rider's left chest
   ctx.save();
   ctx.translate(size * 0.915, yAt(0.415));
   ctx.scale(1.15, 1.3);
-  ctx.fillStyle = '#e2b659';
+  ctx.fillStyle = kit.accent;
   for (const [dy, half] of [
     [-17, 30],
     [-4, 24],
@@ -203,8 +201,8 @@ export function createLegTexture(): THREE.CanvasTexture {
   return toTexture(canvas);
 }
 
-/** Scrollwork short sleeve with red / cream cuff, bare forearm, black glove cuff. */
-export function createArmTexture(): THREE.CanvasTexture {
+/** Scrollwork short sleeve with two-tone cuff, bare forearm, black glove cuff. */
+export function createArmTexture(kit: CyclistKit): THREE.CanvasTexture {
   const w = 512;
   const h = 1024;
   const { canvas, ctx } = makeCanvas(w, h);
@@ -220,13 +218,13 @@ export function createArmTexture(): THREE.CanvasTexture {
   ctx.fillRect(0, hem, w, glove - hem);
   paintSkinSpecks(ctx, w, hem + 20, glove - 10, 26);
 
-  ctx.fillStyle = KIT.FABRIC;
+  ctx.fillStyle = kit.fabric;
   ctx.fillRect(0, 0, w, hem);
   // The rounded shoulder cap samples the top edge, so keep that strip plain
-  paintScrollwork(ctx, w, 8, hem - 52, 128);
-  ctx.fillStyle = KIT.RED;
+  paintScrollwork(ctx, kit.accent, w, 8, hem - 52, 128);
+  ctx.fillStyle = kit.band;
   ctx.fillRect(0, hem - 50, w, 32);
-  ctx.fillStyle = KIT.CREAM;
+  ctx.fillStyle = kit.cuff;
   ctx.fillRect(0, hem - 18, w, 18);
 
   ctx.fillStyle = KIT.SHORTS;

@@ -132,13 +132,13 @@ export const VEHICLE_META: Record<VehicleType, VehicleMeta> = {
   scooter: {
     id: 'scooter',
     name: 'YAMAHA 機車',
-    brand: 'YAMAHA 155',
+    brand: 'YAMAHA',
     category: 'TOUGE SPORT SCOOTER',
     topSpeedKmh: 112,
     stats: { speed: 80, handling: 95, drift: 88 },
     paints: [
-      { isAlt: false, name: '消光黑灰', hex: '#262b33', accentHex: '#ff6b35' },
-      { isAlt: true, name: '珍珠白', hex: '#edf1f5', accentHex: '#00b4d8' },
+      { isAlt: false, name: '銀灰', hex: '#a9adb1', accentHex: '#3d4349' },
+      { isAlt: true, name: '珍珠白', hex: '#edf1f5', accentHex: '#3d4349' },
     ],
     iconSvg: `<svg viewBox="0 0 64 28" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><circle cx="16" cy="20" r="5"/><circle cx="48" cy="20" r="5"/><path d="M16 20h15l8-9h8l-4-6h-5M21 15l-4-4h13l3 4"/></svg>`,
   },

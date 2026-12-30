@@ -27,7 +27,7 @@ Press `V` (or open the Garage Deck) to swap vehicles on the fly, and press `C` t
 | **Foxtron Bria** | EV Sport Hatch | `126 km/h` | Sage Mint / Aurora White | Parametric lofted 3D body panels, light-bar taillights, drop-in `.glb` override hook |
 | **MG HS** | PHEV Turbo SUV | `133 km/h` | Gunmetal Grey / Pearl White | Fully lofted 3D SUV bodywork, split 3D LED taillights & dual chrome exhausts |
 | **GIANT Road Bike** | Aero Carbon Road | `88 km/h` | Matte Black-Gold / White-Red | Sculpted animated cyclist with corner leaning & **7 selectable riding poses (`P`)** (Auto / Seated / Standing / Tuck / Forearm / Supertuck / Superman) |
-| **YAMAHA Scooter** | 155cc Touge Sport | `112 km/h` | Matte Black-Grey / Pearl White | Taiwanese sport touge scooter with animated rider leaning & dedicated audio profile |
+| **YAMAHA Scooter** | Touge Sport | `112 km/h` | Silver Grey / Pearl White | Taiwanese sport touge scooter with an animated food-delivery rider leaning & dedicated audio profile |
 
 ### 3. AAA Motorsport Desktop & Mobile UI/UX
 - **Live 3D Showroom Launch Screen**: Opens with a smooth 3/4 orbital showroom camera around your actual 3D vehicle on the live road, featuring illustrated route preview cards with Best Lap readouts, vehicle performance spec bars, and instant paint swatches. Clicking `START RUN` (or pressing `Enter`) swoops seamlessly into chase cam.
@@ -62,6 +62,7 @@ Press `V` (or open the Garage Deck) to swap vehicles on the fly, and press `C` t
 | `T` | Cycle Route (Route 9 ↔ Coastal Route 2 ↔ Old Street) |
 | `V` | Cycle Vehicle (Foxtron Bria ↔ MG HS ↔ GIANT Road Bike ↔ YAMAHA Scooter) |
 | `C` | Toggle active vehicle paint / team livery |
+| `O` | Cycle rider outfit colour (6 each for the cyclist and the courier; remembered between visits) |
 | `K` | Cycle Camera View (Chase / Close / Wide / Hood) |
 | `L` | Toggle Time-of-Day Lighting (Coastal & Old Street routes) |
 | `P` | Cycle GIANT Road Bike riding pose (7 poses) |
@@ -105,7 +106,7 @@ Press `V` (or open the Garage Deck) to swap vehicles on the fly, and press `C` t
 │   │   ├── mgHsModel.ts / mghs/ # MG HS lofted 3D SUV model
 │   │   ├── loft/                # Parametric surface lofting & vehicle detail utilities
 │   │   ├── bikeModel.ts         # GIANT aero road bike & 7-pose animated cyclist
-│   │   └── scooterModel.ts      # YAMAHA 155 sport scooter & animated rider
+│   │   └── scooterModel.ts      # YAMAHA scooter assembly & animation (parts in scooter/)
 │   ├── environment/
 │   │   ├── sky.ts               # Procedural cloud & sun-scattering sky dome
 │   │   ├── ocean.ts             # Animated Pacific ocean shader & coastal scenery

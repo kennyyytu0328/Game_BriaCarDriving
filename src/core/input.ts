@@ -7,6 +7,7 @@ export interface InputState {
   handbrake: boolean;
   resetPressed: boolean;
   toggleColorPressed: boolean;
+  cycleOutfitPressed: boolean;
   cycleBgmPressed: boolean;
   toggleVehiclePressed: boolean;
   toggleBikePosePressed: boolean;
@@ -41,6 +42,7 @@ export class InputManager {
 
   private resetQueued = false;
   private toggleColorQueued = false;
+  private cycleOutfitQueued = false;
   private cycleBgmQueued = false;
   private toggleVehicleQueued = false;
   private toggleBikePoseQueued = false;
@@ -61,6 +63,7 @@ export class InputManager {
     handbrake: false,
     resetPressed: false,
     toggleColorPressed: false,
+    cycleOutfitPressed: false,
     cycleBgmPressed: false,
     toggleVehiclePressed: false,
     toggleBikePosePressed: false,
@@ -194,6 +197,9 @@ export class InputManager {
     }
     if (code === 'KeyC' && !e.repeat) {
       this.toggleColorQueued = true;
+    }
+    if (code === 'KeyO' && !e.repeat) {
+      this.cycleOutfitQueued = true;
     }
     if (code === 'KeyM' && !e.repeat) {
       this.cycleBgmQueued = true;
@@ -410,6 +416,7 @@ export class InputManager {
     this.state.handbrake = handbrake;
     this.state.resetPressed = this.resetQueued;
     this.state.toggleColorPressed = this.toggleColorQueued;
+    this.state.cycleOutfitPressed = this.cycleOutfitQueued;
     this.state.cycleBgmPressed = this.cycleBgmQueued;
     this.state.toggleVehiclePressed = this.toggleVehicleQueued;
     this.state.toggleBikePosePressed = this.toggleBikePoseQueued;
@@ -421,6 +428,7 @@ export class InputManager {
 
     this.resetQueued = false;
     this.toggleColorQueued = false;
+    this.cycleOutfitQueued = false;
     this.cycleBgmQueued = false;
     this.toggleVehicleQueued = false;
     this.toggleBikePoseQueued = false;

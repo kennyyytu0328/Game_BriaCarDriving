@@ -6,7 +6,16 @@ import { CarModelOptions, CarRig, createFoxtronBriaRig } from './carModel';
 import { CarState, VehicleType } from './carPhysics';
 import { createMgHsRig } from './mgHsModel';
 import { WHEEL as MGHS_WHEEL } from './mghs/shape';
-import { createSportScooterRig, ScooterRig } from './scooterModel';
+import {
+  COURIER_OUTFITS,
+  CYCLIST_OUTFITS,
+  hasRider,
+  loadOutfitIndex,
+  outfitsFor,
+  type RiderVehicle,
+  saveOutfitIndex,
+} from './outfits';
+import { createSportScooterRig, SCOOTER_REAR_Z, ScooterRig } from './scooterModel';
 
 export const BRIA_COLORS = {
   SAGE_MINT: 0xa7c4b5, // 實車照鼠尾草薄荷綠（預設）
@@ -45,6 +54,7 @@ export class CarVisualController {
   private isMgHsWhite = false;
   private isBikeAltTheme = false;
   private isScooterWhite = false;
+  private readonly outfitIndex: Record<RiderVehicle, number> = { bike: 0, scooter: 0 };
 
   private glbOverrideGroup: THREE.Group | null = null;
   private glbFrontWheels: THREE.Object3D[] = [];
@@ -59,7 +69,7 @@ export class CarVisualController {
     new THREE.Vector3(MGHS_WHEEL.x, 0.08, MGHS_WHEEL.rearZ),
   ];
   private readonly bikeRearWheelOffset = new THREE.Vector3(0, 0.06, 0.49);
-  private readonly scooterRearWheelOffset = new THREE.Vector3(0, 0.07, 0.66);
+  private readonly scooterRearWheelOffset = new THREE.Vector3(0, 0.07, SCOOTER_REAR_Z);
 
   // Smoke / dust particle pool (world space)
   private readonly smokeGroup = new THREE.Group();
@@ -102,6 +112,10 @@ export class CarVisualController {
     this.scooterRig = createSportScooterRig();
     this.scooterRig.root.visible = false;
     scene.add(this.scooterRig.root);
+    for (const vehicle of ['bike', 'scooter'] as const) {
+      const saved = loadOutfitIndex(vehicle);
+      if (saved > 0) this.applyOutfit(vehicle, saved);
+    }
 
     // Initialize smoke/dust particle pool
     this.smokeGroup.name = 'TireSmoke';
@@ -206,7 +220,7 @@ export class CarVisualController {
     if (this.activeVehicle === 'scooter') {
       this.isScooterWhite = isAlt;
       this.scooterRig.setThemeColor(this.isScooterWhite);
-      return this.isScooterWhite ? 'YAMAHA 珍珠白' : 'YAMAHA 消光黑灰';
+      return this.isScooterWhite ? 'YAMAHA 珍珠白' : 'YAMAHA 銀灰';
     }
     if (this.activeVehicle === 'bike') {
       this.isBikeAltTheme = isAlt;
@@ -223,6 +237,32 @@ export class CarVisualController {
     this.isBriaWhite = isAlt;
     this.rig.setBodyColor(this.isBriaWhite ? BRIA_COLORS.WHITE : BRIA_COLORS.SAGE_MINT);
     return this.isBriaWhite ? 'FOXTRON BRIA 極光白' : 'FOXTRON BRIA 鼠尾草薄荷綠';
+  }
+
+  /** Outfit index of the active vehicle's rider (0 for cars). */
+  public getOutfitIndex(): number {
+    return hasRider(this.activeVehicle) ? this.outfitIndex[this.activeVehicle] : 0;
+  }
+
+  /** Dresses the active vehicle's rider and remembers the choice; returns its name, or null for cars. */
+  public setOutfit(index: number): string | null {
+    const vehicle = this.activeVehicle;
+    const outfit = outfitsFor(vehicle)[index];
+    if (!hasRider(vehicle) || !outfit) return null;
+    this.applyOutfit(vehicle, index);
+    saveOutfitIndex(vehicle, index);
+    return outfit.name;
+  }
+
+  public cycleOutfit(): string | null {
+    const count = outfitsFor(this.activeVehicle).length;
+    return count ? this.setOutfit((this.getOutfitIndex() + 1) % count) : null;
+  }
+
+  private applyOutfit(vehicle: RiderVehicle, index: number): void {
+    this.outfitIndex[vehicle] = index;
+    if (vehicle === 'bike') this.bikeRig.setKit(CYCLIST_OUTFITS[index].kit);
+    else this.scooterRig.setRiderTint(COURIER_OUTFITS[index].tint);
   }
 
   /**
@@ -395,7 +435,7 @@ export class CarVisualController {
       if (this.skidTimer >= 0.025) {
         this.skidTimer = 0;
         if (isTwoWheeler) {
-          this.stampSkidMark(twoWheelOffset, state, isScooter ? 0.52 : 0.35);
+          this.stampSkidMark(twoWheelOffset, state, 0.35);
         } else {
           for (let w = 0; w < 2; w++) {
             this.stampSkidMark(carOffsets[w], state, 1.0);

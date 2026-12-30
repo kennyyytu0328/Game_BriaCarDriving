@@ -11,6 +11,7 @@ import {
 } from '../track/routeConfig';
 import { BIKE_POSE_LABELS, BikePoseMode } from '../vehicle/bikeModel';
 import { VehicleType } from '../vehicle/carPhysics';
+import { outfitsFor } from '../vehicle/outfits';
 import { BGM_META, ROUTE_META, VEHICLE_META, VEHICLE_ORDER } from './catalog';
 import { formatRaceTime, getStoredBestLapMs } from './hud';
 import { UiSoundEngine } from './uiSounds';
@@ -23,6 +24,7 @@ export interface MenuSnapshot {
   lightMode: CoastalLightMode;
   vehicleType: VehicleType;
   isAltPaint: boolean;
+  outfitIndex: number;
   bikePoseMode: BikePoseMode;
   cameraViewMode: CameraViewMode;
   bgmTrackId: BgmTrackId;
@@ -40,6 +42,7 @@ export interface MenuCallbacks {
   onSelectRoute: (routeId: RouteId) => void;
   onSelectVehicle: (vehicle: VehicleType) => void;
   onSelectPaint: (isAlt: boolean) => void;
+  onSelectOutfit: (index: number) => void;
   onSelectLight: (mode: CoastalLightMode) => void;
   onSelectBikePose: (mode: BikePoseMode) => void;
   onSelectCamera: (mode: CameraViewMode) => void;
@@ -53,6 +56,7 @@ export interface MenuCallbacks {
   onCycleCamera: () => void;
   onCycleBikePose: () => void;
   onCyclePaint: () => void;
+  onCycleOutfit: () => void;
   onCycleBgm: () => void;
   onCycleVehicle: () => void;
   onCycleRoute: () => void;
@@ -89,6 +93,8 @@ export class MenuController {
   private readonly garageLightButtons = document.getElementById('garage-light-buttons')!;
   private readonly garageVehicleGrid = document.getElementById('garage-vehicle-grid')!;
   private readonly garagePaintRow = document.getElementById('garage-paint-row')!;
+  private readonly garageOutfitSection = document.getElementById('garage-outfit-section')!;
+  private readonly garageOutfitGrid = document.getElementById('garage-outfit-grid')!;
   private readonly garagePoseSection = document.getElementById('garage-pose-section')!;
   private readonly garagePoseGrid = document.getElementById('garage-pose-grid')!;
   private readonly garageCameraGrid = document.getElementById('garage-camera-grid')!;
@@ -108,6 +114,8 @@ export class MenuController {
   private readonly dockBgmVal = document.getElementById('dock-bgm-val');
   private readonly dockLightBtn = document.getElementById('dock-btn-light');
   private readonly dockLightVal = document.getElementById('dock-light-val');
+  private readonly dockOutfitBtn = document.getElementById('dock-btn-outfit');
+  private readonly dockOutfitVal = document.getElementById('dock-outfit-val');
   private readonly dockPoseBtn = document.getElementById('dock-btn-pose');
   private readonly dockPoseVal = document.getElementById('dock-pose-val');
   private readonly mobilePoseBtn = document.getElementById('mobile-quick-pose');
@@ -528,6 +536,7 @@ export class MenuController {
     bindDock('dock-btn-paint', () => this.cb.onCyclePaint());
     bindDock('dock-btn-cam', () => this.cb.onCycleCamera());
     bindDock('dock-btn-light', () => this.cb.onToggleLight());
+    bindDock('dock-btn-outfit', () => this.cb.onCycleOutfit());
     bindDock('dock-btn-pose', () => this.cb.onCycleBikePose());
     bindDock('dock-btn-bgm', () => this.cb.onCycleBgm());
     bindDock('dock-btn-reset', () => this.cb.onResetLap());
@@ -545,10 +554,27 @@ export class MenuController {
     });
   }
 
+  private bindOutfitButtons(container: HTMLElement, key: 'launchOutfit' | 'gOutfit'): void {
+    container.querySelectorAll<HTMLButtonElement>('button').forEach((btn) => {
+      const index = btn.dataset[key];
+      if (index === undefined) return;
+      this.bindHoverSound(btn);
+      btn.addEventListener('click', () => {
+        this.uiSounds.playClick();
+        this.cb.onSelectOutfit(Number(index));
+        // The menu was rebuilt; keep keyboard focus on the chosen colour
+        Array.from(container.querySelectorAll<HTMLButtonElement>('button'))
+          .find((el) => el.dataset[key] === index)
+          ?.focus();
+      });
+    });
+  }
+
   public sync(s: MenuSnapshot): void {
     const routeCfg = ROUTE_CONFIGS[s.routeId];
     const routeMeta = ROUTE_META[s.routeId];
     const vehMeta = VEHICLE_META[s.vehicleType];
+    const outfits = outfitsFor(s.vehicleType);
 
     // Update launch hero badge
     if (this.launchRouteShield) {
@@ -603,6 +629,23 @@ export class MenuController {
             .join('')}
         </div>
       </div>
+      ${
+        outfits.length
+          ? `<div class="spec-outfit" role="group" aria-label="騎士服裝">
+        <span class="spec-outfit-lbl">騎士服裝</span>
+        ${outfits
+          .map(
+            (o, i) => `
+          <button class="outfit-dot ${i === s.outfitIndex ? 'active' : ''}" type="button"
+            data-launch-outfit="${i}" title="${o.name}" aria-label="${o.name}" aria-pressed="${i === s.outfitIndex}">
+            <span style="background:${o.hex};box-shadow:inset 0 0 0 3px ${o.accentHex}"></span>
+          </button>`
+          )
+          .join('')}
+        <span class="spec-outfit-name">${outfits[s.outfitIndex].name}</span>
+      </div>`
+          : ''
+      }
       <div class="spec-bars-inline">
         <div class="stat-row"><span>極速 ${vehMeta.topSpeedKmh}</span><div class="stat-track"><i style="width:${vehMeta.stats.speed}%"></i></div></div>
         <div class="stat-row"><span>操控</span><div class="stat-track"><i style="width:${vehMeta.stats.handling}%"></i></div></div>
@@ -616,6 +659,8 @@ export class MenuController {
         this.cb.onSelectPaint(btn.dataset.launchPaint === '1');
       });
     });
+
+    this.bindOutfitButtons(this.launchSpecCard, 'launchOutfit');
 
     // Garage Paint Swatches Row
     this.garagePaintRow.innerHTML = vehMeta.paints
@@ -635,6 +680,20 @@ export class MenuController {
         this.cb.onSelectPaint(btn.dataset.gPaint === '1');
       });
     });
+
+    // Garage Rider Outfit Section (two-wheelers only)
+    this.garageOutfitSection.style.display = outfits.length ? '' : 'none';
+    this.garageOutfitGrid.innerHTML = outfits
+      .map(
+        (o, i) => `
+      <button class="garage-swatch-card ${i === s.outfitIndex ? 'active' : ''}"
+        type="button" data-g-outfit="${i}" aria-pressed="${i === s.outfitIndex}">
+        <span class="swatch-dot lg" style="background:${o.hex};box-shadow:inset 0 0 0 4px ${o.accentHex}"></span>
+        <span>${o.name}</span>
+      </button>`
+      )
+      .join('');
+    this.bindOutfitButtons(this.garageOutfitGrid, 'gOutfit');
 
     // Garage Light/Time-of-day Section
     if (routeMeta.supportsLight) {
@@ -700,6 +759,10 @@ export class MenuController {
             ? OLDSTREET_LIGHT_LABELS[s.lightMode]
             : COASTAL_LIGHT_LABELS[s.lightMode];
       }
+    }
+    if (this.dockOutfitBtn) {
+      this.dockOutfitBtn.style.display = outfits.length ? '' : 'none';
+      if (this.dockOutfitVal && outfits.length) this.dockOutfitVal.textContent = `服裝 ${outfits[s.outfitIndex].name}`;
     }
     if (this.dockPoseBtn) {
       this.dockPoseBtn.style.display = isBike ? '' : 'none';

@@ -1,5 +1,6 @@
 import * as THREE from 'three';
 import type { ActiveBikePose } from '../bikeModel';
+import { CYCLIST_OUTFITS, type CyclistKit } from '../outfits';
 import { TCR_GEO } from './frame';
 import { buildCyclistHead } from './head';
 import {
@@ -34,6 +35,7 @@ const SHOULDER_FOLLOW = 0.6;
 const NECK_LEAN = 0.72;
 
 export interface CyclistRigHandle {
+  setKit: (kit: CyclistKit) => void;
   update: (
     dt: number,
     speed: number,
@@ -46,16 +48,16 @@ export interface CyclistRigHandle {
 }
 
 /**
- * Young road cyclist in a black / gold race kit: white vented helmet, open face,
+ * Young road cyclist in a race kit: white vented helmet, open face,
  * short-sleeved jersey, black bib shorts, fingerless gloves and white shoes.
  */
 export function buildProRoadCyclist(leanGroup: THREE.Group): CyclistRigHandle {
   const riderGroup = new THREE.Group();
   leanGroup.add(riderGroup);
 
-  const jerseyMat = new THREE.MeshStandardMaterial({ map: createJerseyTexture(), roughness: 0.7 });
+  const jerseyMat = new THREE.MeshStandardMaterial({ map: createJerseyTexture(CYCLIST_OUTFITS[0].kit), roughness: 0.7 });
   const legMat = new THREE.MeshStandardMaterial({ map: createLegTexture(), roughness: 0.62 });
-  const armMat = new THREE.MeshStandardMaterial({ map: createArmTexture(), roughness: 0.62 });
+  const armMat = new THREE.MeshStandardMaterial({ map: createArmTexture(CYCLIST_OUTFITS[0].kit), roughness: 0.62 });
   const skinMat = new THREE.MeshStandardMaterial({ color: KIT.SKIN, roughness: 0.6 });
   const trimMat = new THREE.MeshStandardMaterial({ color: 0x16171b, roughness: 0.7 });
   const shoeMat = new THREE.MeshPhysicalMaterial({
@@ -392,6 +394,12 @@ export function buildProRoadCyclist(leanGroup: THREE.Group): CyclistRigHandle {
   solveArmIK(rightArmRig, 0, curPose.handX, curPose.handY, curPose.handZ, curPose.elbowFlare, curPose.elbowDrop);
 
   return {
+    setKit(kit) {
+      jerseyMat.map?.dispose();
+      armMat.map?.dispose();
+      jerseyMat.map = createJerseyTexture(kit);
+      armMat.map = createArmTexture(kit);
+    },
     update(dt, _speed, steerYaw, crankAngle, activePedaling, rockAngle, pose) {
       const targetPose = POSE_TABLE[pose];
       const poseLerp = 1 - Math.exp(-7.5 * dt);

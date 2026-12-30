@@ -1,6 +1,7 @@
 import * as THREE from 'three';
 import { buildProRoadCyclist } from './bike/cyclist';
 import { buildGiantTcrFrame, TCR_GEO } from './bike/frame';
+import type { CyclistKit } from './outfits';
 
 export type ActiveBikePose =
   | 'seated'
@@ -31,6 +32,7 @@ export interface BikeRig {
   crankGroup: THREE.Group;
   setBrakeIntensity: (amount: number) => void;
   setThemeColor: (isAlt: boolean) => void;
+  setKit: (kit: CyclistKit) => void;
   updateAnimation: (
     dt: number,
     speed: number,
@@ -75,6 +77,7 @@ export function createGiantRoadBikeRig(): BikeRig {
     setThemeColor(isAlt: boolean) {
       frame.setThemeColor(isAlt);
     },
+    setKit: cyclist.setKit,
     updateAnimation(
       dt: number,
       speed: number,

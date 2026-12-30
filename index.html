@@ -163,6 +163,10 @@
                 <div class="deck-subblock-title">LIVERY・專屬塗裝</div>
                 <div id="garage-paint-row" class="garage-paint-row"></div>
               </div>
+              <div id="garage-outfit-section" class="deck-subblock" style="display: none">
+                <div class="deck-subblock-title">RIDER OUTFIT・騎士服裝 (O)</div>
+                <div id="garage-outfit-grid" class="garage-paint-row outfit"></div>
+              </div>
               <div id="garage-pose-section" class="deck-subblock" style="display: none">
                 <div class="deck-subblock-title">CYCLIST POSTURE・公路車騎姿</div>
                 <div id="garage-pose-grid" class="pill-choice-row wrap"></div>
@@ -258,6 +262,7 @@
                   <div><kbd>T</kbd><span>快速切換賽道</span></div>
                   <div><kbd>V</kbd><span>快速切換座駕</span></div>
                   <div><kbd>C</kbd><span>切換車身塗裝</span></div>
+                  <div><kbd>O</kbd><span>切換騎士服裝</span></div>
                   <div><kbd>L</kbd><span>切換光影時段</span></div>
                   <div><kbd>P</kbd><span>切換公路車騎姿</span></div>
                   <div><kbd>M</kbd><span>切換 BGM 電台</span></div>
@@ -442,6 +447,9 @@
             </button>
             <button id="dock-btn-paint" class="dock-pill" type="button">
               <kbd>C</kbd><span>塗裝</span>
+            </button>
+            <button id="dock-btn-outfit" class="dock-pill" type="button" style="display: none">
+              <kbd>O</kbd><span id="dock-outfit-val">服裝</span>
             </button>
             <button id="dock-btn-cam" class="dock-pill" type="button">
               <kbd>K</kbd><span id="dock-cam-val">動態追尾</span>

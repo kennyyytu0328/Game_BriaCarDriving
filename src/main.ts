@@ -194,6 +194,7 @@ function initGame(): void {
     lightMode: routeLightMode,
     vehicleType: carVisual.getVehicleType(),
     isAltPaint: carVisual.isAltPaint(),
+    outfitIndex: carVisual.getOutfitIndex(),
     bikePoseMode: carPhysics.state.bikePoseMode,
     cameraViewMode: cameraRig.getViewMode(),
     bgmTrackId: audioEngine.bgm.getTrackId(),
@@ -287,6 +288,21 @@ function initGame(): void {
     hud.showToast(`塗裝切換：${paintLabel}`, 1.4);
   };
 
+  const selectOutfit = (index: number) => {
+    const name = carVisual.setOutfit(index);
+    syncMenu();
+    if (name && menuController.getUiState() === 'driving') {
+      hud.showToast(`騎士服裝：${name}`, 1.4);
+    }
+  };
+
+  const cycleOutfit = () => {
+    const name = carVisual.cycleOutfit();
+    if (!name) return;
+    syncMenu();
+    hud.showToast(`騎士服裝：${name}`, 1.4);
+  };
+
   const selectBikePose = (mode: BikePoseMode) => {
     if (carVisual.getVehicleType() !== 'bike') return;
     carPhysics.setBikePoseMode(mode);
@@ -366,6 +382,7 @@ function initGame(): void {
       onSelectRoute: (r) => selectRoute(r, false),
       onSelectVehicle: (v) => selectVehicle(v, false),
       onSelectPaint: (alt) => selectPaint(alt),
+      onSelectOutfit: (index) => selectOutfit(index),
       onSelectLight: (m) => selectLight(m),
       onSelectBikePose: (p) => selectBikePose(p),
       onSelectCamera: (c) => selectCamera(c),
@@ -395,6 +412,7 @@ function initGame(): void {
       onCycleCamera: cycleCamera,
       onCycleBikePose: cycleBikePose,
       onCyclePaint: cyclePaint,
+      onCycleOutfit: cycleOutfit,
       onCycleBgm: cycleBgm,
       onCycleVehicle: cycleVehicle,
       onCycleRoute: cycleRoute,
@@ -461,6 +479,10 @@ function initGame(): void {
       if (input.toggleColorPressed) {
         uiSounds.playClick();
         cyclePaint();
+      }
+      if (input.cycleOutfitPressed) {
+        uiSounds.playClick();
+        cycleOutfit();
       }
       if (input.toggleVehiclePressed) {
         uiSounds.playSelect();
