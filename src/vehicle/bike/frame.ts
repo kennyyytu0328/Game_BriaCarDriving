@@ -1,4 +1,5 @@
 import * as THREE from 'three';
+import { buildBottles } from './bottles';
 import {
   createChainringTexture,
   createDiscRotorTexture,
@@ -568,22 +569,17 @@ export function buildGiantTcrFrame(leanGroup: THREE.Group): TcrFrameHandle {
   headLogo.rotation.z = -Math.PI * 0.5;
   leanGroup.add(headLogo);
 
-  // Royal-Blue Pro Cycling Water Bottle + Carbon Cage inside frame triangle (matching 8113a303.jpg!)
+  // Royal-blue water bottles in cages bolted to the down tube and the seat tube
   const bottleMat = new THREE.MeshPhysicalMaterial({ color: 0x1653a0, roughness: 0.32, clearcoat: 0.35 });
-  const bottleGroup = new THREE.Group();
-  bottleGroup.position.set(0, 0.445, -0.025);
-  bottleGroup.rotation.x = 0.72;
-  const bottleBody = new THREE.Mesh(new THREE.CylinderGeometry(0.033, 0.033, 0.165, 16), bottleMat);
-  const bottleStripe = new THREE.Mesh(new THREE.CylinderGeometry(0.0342, 0.0342, 0.026, 16), barTapeMat);
-  const bottleCap = new THREE.Mesh(new THREE.CylinderGeometry(0.016, 0.031, 0.044, 14), barTapeMat);
-  bottleCap.position.y = 0.102;
-  const bottleNozzle = new THREE.Mesh(new THREE.CylinderGeometry(0.008, 0.009, 0.018, 10), barTapeMat);
-  bottleNozzle.position.y = 0.13;
-  const cageRing = new THREE.Mesh(new THREE.TorusGeometry(0.0355, 0.0035, 6, 16), carbonMatteMat);
-  cageRing.rotation.x = Math.PI / 2;
-  cageRing.position.y = 0.032;
-  bottleGroup.add(bottleBody, bottleStripe, bottleCap, bottleNozzle, cageRing);
-  leanGroup.add(bottleGroup);
+  leanGroup.add(
+    buildBottles(
+      [
+        { tubeStart: BB_POS, tubeEnd: HEAD_BOTTOM, tubeHalfDepth: 0.031, distance: 0.175, facesRear: true },
+        { tubeStart: BB_POS, tubeEnd: SEAT_CLUSTER, tubeHalfDepth: 0.021, distance: 0.1, facesRear: false },
+      ],
+      { body: bottleMat, trim: barTapeMat, cage: chromeMat }
+    )
+  );
 
   // =========================================================================
   // 2. SHORT-NOSE CUTOUT RACING SADDLE (Image 5) + RADAR TAILLIGHT
