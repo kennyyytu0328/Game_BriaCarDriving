@@ -1,6 +1,7 @@
 import * as THREE from 'three';
 import { mergeGeometries } from 'three/examples/jsm/utils/BufferGeometryUtils.js';
 import { createEyes, createHeadSurface } from './face';
+import { addFaceSideLight } from './faceLight';
 import { createHelmet } from './helmet';
 import { createFaceBumpTexture, createFaceTexture } from './faceTexture';
 
@@ -85,9 +86,11 @@ function createStraps(): THREE.BufferGeometry {
 export function buildCyclistHead(
   neckPivot: THREE.Group,
   trimMat: THREE.Material,
-  skinMat: THREE.Material
+  skinMat: THREE.MeshStandardMaterial
 ): THREE.Group {
-  const neck = new THREE.Mesh(createNeckGeometry(), skinMat);
+  // Own copy, so the hands sharing `skinMat` stay out of the side light
+  const headSkinMat = addFaceSideLight(skinMat.clone());
+  const neck = new THREE.Mesh(createNeckGeometry(), headSkinMat);
   neck.castShadow = true;
   neck.receiveShadow = true;
 
@@ -99,12 +102,14 @@ export function buildCyclistHead(
   head.position.copy(HEAD_CENTRE);
   headPivot.add(head);
 
-  const faceMat = new THREE.MeshStandardMaterial({
-    map: createFaceTexture(),
-    bumpMap: createFaceBumpTexture(),
-    bumpScale: 0.6,
-    roughness: 0.52,
-  });
+  const faceMat = addFaceSideLight(
+    new THREE.MeshStandardMaterial({
+      map: createFaceTexture(),
+      bumpMap: createFaceBumpTexture(),
+      bumpScale: 0.6,
+      roughness: 0.52,
+    })
+  );
   const face = new THREE.Mesh(createHeadSurface(6, 112), faceMat);
   face.name = 'riderFace';
   face.castShadow = true;
@@ -113,7 +118,7 @@ export function buildCyclistHead(
   const hairMat = new THREE.MeshStandardMaterial({ color: 0x20150f, roughness: 0.8 });
   const hair = new THREE.Mesh(createHeadSurface(4, 72, hairOffset), hairMat);
 
-  const ears = new THREE.Mesh(mergeGeometries([createEar(-1), createEar(1)]), skinMat);
+  const ears = new THREE.Mesh(mergeGeometries([createEar(-1), createEar(1)]), headSkinMat);
   const straps = new THREE.Mesh(createStraps(), trimMat);
 
   const helmet = createHelmet(trimMat);
