@@ -560,6 +560,8 @@ export class MenuController {
       if (index === undefined) return;
       this.bindHoverSound(btn);
       btn.addEventListener('click', () => {
+        // Enter starts the run and also clicks the focused colour again
+        if (btn.classList.contains('active')) return;
         this.uiSounds.playClick();
         this.cb.onSelectOutfit(Number(index));
         // The menu was rebuilt; keep keyboard focus on the chosen colour

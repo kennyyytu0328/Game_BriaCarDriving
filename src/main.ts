@@ -26,6 +26,7 @@ import { GarageTab, MenuController, MenuSnapshot } from './ui/menuController';
 import './ui/styles.css';
 import { UiSoundEngine } from './ui/uiSounds';
 import { BIKE_POSE_LABELS, BikePoseMode } from './vehicle/bikeModel';
+import { hasRider } from './vehicle/outfits';
 import { CarVisualController } from './vehicle/carEffects';
 import { CarPhysics, VehicleType } from './vehicle/carPhysics';
 
@@ -480,7 +481,7 @@ function initGame(): void {
         uiSounds.playClick();
         cyclePaint();
       }
-      if (input.cycleOutfitPressed) {
+      if (input.cycleOutfitPressed && hasRider(carVisual.getVehicleType())) {
         uiSounds.playClick();
         cycleOutfit();
       }

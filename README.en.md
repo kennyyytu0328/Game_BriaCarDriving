@@ -26,7 +26,7 @@ Press `V` (or open the Garage Deck) to swap vehicles on the fly, and press `C` t
 | --- | --- | --- | --- | --- |
 | **Foxtron Bria** | EV Sport Hatch | `126 km/h` | Sage Mint / Aurora White | Parametric lofted 3D body panels, light-bar taillights, drop-in `.glb` override hook |
 | **MG HS** | PHEV Turbo SUV | `133 km/h` | Gunmetal Grey / Pearl White | Fully lofted 3D SUV bodywork, split 3D LED taillights & dual chrome exhausts |
-| **GIANT Road Bike** | Aero Carbon Road | `88 km/h` | Matte Black-Gold / White-Red | Sculpted animated cyclist with corner leaning & **7 selectable riding poses (`P`)** (Auto / Seated / Standing / Tuck / Forearm / Supertuck / Superman) |
+| **GIANT Road Bike** | Aero Carbon Road | `88 km/h` | Glacier Blue-Grey Metallic / Matte Carbon with Tan-Wall Tyres | Sculpted animated cyclist with corner leaning & **7 selectable riding poses (`P`)** (Auto / Seated / Standing / Tuck / Forearm / Supertuck / Superman) |
 | **YAMAHA Scooter** | Touge Sport | `112 km/h` | Silver Grey / Pearl White | Taiwanese sport touge scooter with an animated food-delivery rider leaning & dedicated audio profile |
 
 ### 3. AAA Motorsport Desktop & Mobile UI/UX
