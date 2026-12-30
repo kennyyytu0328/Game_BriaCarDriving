@@ -24,16 +24,16 @@ export const ARM = { UPPER: 0.305, FOREARM: 0.285, SLEEVE_HEM: 0.2, GLOVE_CUFF: 
 export const SHOE_HEEL = 0.08;
 export const SHOE_TOE = -0.13;
 
-type Ctx = CanvasRenderingContext2D;
+export type Ctx = CanvasRenderingContext2D;
 
-function makeCanvas(w: number, h: number): { canvas: HTMLCanvasElement; ctx: Ctx } {
+export function makeCanvas(w: number, h: number): { canvas: HTMLCanvasElement; ctx: Ctx } {
   const canvas = document.createElement('canvas');
   canvas.width = w;
   canvas.height = h;
   return { canvas, ctx: canvas.getContext('2d')! };
 }
 
-function toTexture(canvas: HTMLCanvasElement): THREE.CanvasTexture {
+export function toTexture(canvas: HTMLCanvasElement): THREE.CanvasTexture {
   const tex = new THREE.CanvasTexture(canvas);
   tex.colorSpace = THREE.SRGBColorSpace;
   tex.wrapS = THREE.RepeatWrapping;
@@ -42,7 +42,7 @@ function toTexture(canvas: HTMLCanvasElement): THREE.CanvasTexture {
 }
 
 /** Deterministic pseudo-random in [0, 1), so the rider looks the same on every load. */
-function hash(i: number): number {
+export function hash(i: number): number {
   const s = Math.sin(i * 127.1 + 11.7) * 43758.5453;
   return s - Math.floor(s);
 }
@@ -260,169 +260,5 @@ export function createShoeTexture(): THREE.CanvasTexture {
       ctx.fill();
     }
   }
-  return toTexture(canvas);
-}
-
-/** Half-width, in metres, of the square front projection used by the face texture. */
-export const FACE_HALF_SPAN = 0.11;
-
-function paintEye(ctx: Ctx): void {
-  // Drawn for the eye at +x with the nose toward -x; units are millimetres, y down.
-  const outline = () => {
-    ctx.beginPath();
-    ctx.moveTo(-14, 3.2);
-    ctx.bezierCurveTo(-9, -5.5, 4, -8.6, 14.5, -3.6);
-    ctx.bezierCurveTo(12, 5.4, 0, 8.2, -14, 3.2);
-    ctx.closePath();
-  };
-  ctx.fillStyle = 'rgba(158, 92, 66, 0.35)';
-  ctx.beginPath();
-  ctx.ellipse(0, -2, 18, 11, -0.1, 0, Math.PI * 2);
-  ctx.fill();
-
-  ctx.save();
-  outline();
-  ctx.fillStyle = '#f7f3ee';
-  ctx.fill();
-  ctx.clip();
-  ctx.fillStyle = '#2b1a12';
-  ctx.beginPath();
-  ctx.ellipse(-1, -0.8, 6.9, 7.6, 0, 0, Math.PI * 2);
-  ctx.fill();
-  ctx.fillStyle = '#6b4126';
-  ctx.beginPath();
-  ctx.ellipse(-1, 2.6, 4.6, 3.4, 0, 0, Math.PI * 2);
-  ctx.fill();
-  ctx.fillStyle = '#0b0706';
-  ctx.beginPath();
-  ctx.arc(-1, -0.4, 3.5, 0, Math.PI * 2);
-  ctx.fill();
-  ctx.fillStyle = 'rgba(60, 34, 26, 0.35)'; // lid shadow
-  ctx.fillRect(-16, -10, 32, 5.2);
-  ctx.restore();
-
-  ctx.lineCap = 'round';
-  ctx.strokeStyle = '#140d0b';
-  ctx.lineWidth = 2.9;
-  ctx.beginPath();
-  ctx.moveTo(-14, 3);
-  ctx.bezierCurveTo(-9, -5.8, 4, -9, 16, -4.4);
-  ctx.stroke();
-  ctx.lineWidth = 0.9;
-  ctx.beginPath();
-  ctx.moveTo(14, -2.6);
-  ctx.bezierCurveTo(11, 5.4, 2, 7.6, -7, 5.4);
-  ctx.stroke();
-  ctx.strokeStyle = 'rgba(110, 58, 40, 0.8)'; // lid crease
-  ctx.beginPath();
-  ctx.moveTo(-9, -5.4);
-  ctx.bezierCurveTo(-3, -10.5, 6, -11.5, 15, -8);
-  ctx.stroke();
-}
-
-/** Thick brow, angled down toward the nose for the determined frown. */
-function paintBrow(ctx: Ctx): void {
-  ctx.fillStyle = '#17100e';
-  ctx.beginPath();
-  ctx.moveTo(-19, -9.4);
-  ctx.quadraticCurveTo(-4, -17.4, 20, -18);
-  ctx.quadraticCurveTo(2, -25.4, -19.5, -16.8);
-  ctx.closePath();
-  ctx.fill();
-}
-
-/**
- * Face painted in a flat front projection: determined dark eyes, furrowed brows, closed mouth,
- * flushed cheeks and sweat. Canvas centre is the head centre; one unit is one millimetre.
- */
-export function createFaceTexture(): THREE.CanvasTexture {
-  const size = 1024;
-  const { canvas, ctx } = makeCanvas(size, size);
-  ctx.fillStyle = KIT.SKIN;
-  ctx.fillRect(0, 0, size, size);
-  ctx.translate(size / 2, size / 2);
-  ctx.scale(size / (FACE_HALF_SPAN * 2000), size / (FACE_HALF_SPAN * 2000));
-
-  const blob = (x: number, y: number, r: number, rgb: string, alpha: number) => {
-    const g = ctx.createRadialGradient(x, y, 0, x, y, r);
-    g.addColorStop(0, `rgba(${rgb}, ${alpha})`);
-    g.addColorStop(1, `rgba(${rgb}, 0)`);
-    ctx.fillStyle = g;
-    ctx.fillRect(x - r, y - r, r * 2, r * 2);
-  };
-
-  blob(0, -44, 60, '150, 84, 58', 0.4); // helmet shade on the forehead
-  blob(0, 104, 48, '150, 84, 58', 0.55); // under the chin
-  for (const side of [-1, 1]) {
-    blob(side * 43, 24, 21, '214, 98, 76', 0.28); // flushed cheeks
-    blob(side * 72, 46, 30, '160, 92, 64', 0.4); // jaw side
-    ctx.save();
-    ctx.scale(side, 1);
-    ctx.translate(31, 0);
-    ctx.scale(1.12, 1.14);
-    paintEye(ctx);
-    paintBrow(ctx);
-    ctx.restore();
-  }
-  // Catch-lights sit on the same side of both eyes
-  ctx.fillStyle = '#ffffff';
-  for (const x of [-34, 28]) {
-    ctx.beginPath();
-    ctx.arc(x + 1, -4.8, 1.9, 0, Math.PI * 2);
-    ctx.fill();
-  }
-
-  ctx.lineCap = 'round';
-  ctx.strokeStyle = 'rgba(120, 62, 42, 0.7)';
-  ctx.lineWidth = 1.2;
-  ctx.beginPath();
-  // Furrow between the brows
-  ctx.moveTo(-4, -17);
-  ctx.lineTo(-2.6, -9);
-  ctx.moveTo(4, -17);
-  ctx.lineTo(2.6, -9);
-  ctx.stroke();
-
-  // Nostrils
-  ctx.fillStyle = 'rgba(96, 46, 32, 0.8)';
-  for (const side of [-1, 1]) {
-    ctx.beginPath();
-    ctx.ellipse(side * 5.5, 36.5, 2.6, 1.3, side * 0.3, 0, Math.PI * 2);
-    ctx.fill();
-  }
-
-  // Lips and firm, slightly down-turned mouth
-  ctx.fillStyle = 'rgba(190, 96, 80, 0.5)';
-  ctx.beginPath();
-  ctx.ellipse(0, 57, 13, 6, 0, 0, Math.PI * 2);
-  ctx.fill();
-  ctx.strokeStyle = '#6d2f26';
-  ctx.lineWidth = 1.9;
-  ctx.beginPath();
-  ctx.moveTo(-16, 58.4);
-  ctx.quadraticCurveTo(-6, 55, 0, 56);
-  ctx.quadraticCurveTo(6, 55, 16, 58.4);
-  ctx.stroke();
-  blob(0, 68, 12, '140, 74, 52', 0.4);
-
-  // Sweat drops
-  for (const [x, y, r] of [
-    [-50, 10, 1.7],
-    [-47, 36, 1.4],
-    [53, 14, 1.6],
-    [40, 45, 1.4],
-    [-24, 72, 1.3],
-    [22, -30, 1.4],
-  ]) {
-    ctx.fillStyle = 'rgba(120, 66, 46, 0.45)';
-    ctx.beginPath();
-    ctx.ellipse(x, y + 0.7, r, r * 1.6, 0, 0, Math.PI * 2);
-    ctx.fill();
-    ctx.fillStyle = 'rgba(255, 250, 244, 0.9)';
-    ctx.beginPath();
-    ctx.ellipse(x, y, r * 0.7, r * 1.2, 0, 0, Math.PI * 2);
-    ctx.fill();
-  }
-
   return toTexture(canvas);
 }

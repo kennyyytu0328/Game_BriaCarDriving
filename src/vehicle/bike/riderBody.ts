@@ -6,12 +6,19 @@ import { bell, loftRings, resampleRows, type Ring } from './riderLoft';
 /** Garments stand this far proud of the skin so hems read as real edges. */
 const CLOTH = 0.0035;
 
+/** Neck joint inside the collar, in torso space. */
+export const NECK_BASE = new THREE.Vector3(0, 0.51, 0.026);
+/** Slope of the collar opening: front edge high, nape edge low. */
+const COLLAR_TILT = 0.3;
+/** Backward slope of the collar wall, so it hugs the raised neck. */
+const COLLAR_FOLLOW = 0.2;
+
 /** Slim athletic torso and pelvis, collar at the top. Rows: y, half width, front, back. */
 export function createTorsoGeometry(): THREE.BufferGeometry {
   const rows = [
-    [0.545, 0.056, 0.053, 0.054],
-    [0.512, 0.059, 0.056, 0.058],
-    [0.49, 0.082, 0.062, 0.066],
+    [0.545, 0.055, 0.053, 0.06],
+    [0.512, 0.059, 0.056, 0.063],
+    [0.49, 0.082, 0.062, 0.074],
     [0.462, 0.132, 0.079, 0.09],
     [0.425, 0.148, 0.094, 0.103],
     [0.37, 0.151, 0.106, 0.113],
@@ -30,12 +37,17 @@ export function createTorsoGeometry(): THREE.BufferGeometry {
     front,
     back,
     // Rounded cyclist's back
-    cz: Math.sin(THREE.MathUtils.clamp(y / 0.5, 0, 1) * Math.PI) * 0.026,
+    cz: Math.sin(THREE.MathUtils.clamp(y / 0.5, 0, 1) * Math.PI) * 0.046,
     v: vAt(y),
   }));
   // Turn the collar inward so its opening has thickness
-  const inner = [0.515, 0.543].map((y) => ({ y, rx: 0.05, front: 0.048, back: 0.049, v: 1 }));
-  return loftRings([...inner, ...rings], 40);
+  const inner = [0.515, 0.543].map((y) => ({ y, rx: 0.05, front: 0.048, back: 0.055, v: 1 }));
+  // Curl the upper spine back so the collar opens along the raised neck
+  return loftRings([...inner, ...rings], 40, 0, (point) => {
+    const curl = THREE.MathUtils.smoothstep(point.y, 0.4, 0.52);
+    point.y -= point.z * COLLAR_TILT * curl;
+    point.z += NECK_BASE.z * curl + Math.max(0, point.y - NECK_BASE.y) * COLLAR_FOLLOW;
+  });
 }
 
 interface Section {

@@ -8,6 +8,7 @@ import {
   createLeg,
   createShoe,
   createTorsoGeometry,
+  NECK_BASE,
   WRIST_OFFSET,
 } from './riderBody';
 import {
@@ -28,6 +29,8 @@ const EXTENDED_SHOE_PITCH = -2.2;
 const ROCK_CANCEL = 0.65;
 /** Share of the bar angle the shoulders follow, so the outer arm can reach. */
 const SHOULDER_FOLLOW = 0.6;
+/** Share of the torso lean kept by the neck; the skull joint levels the rest. */
+const NECK_LEAN = 0.8;
 
 export interface CyclistRigHandle {
   update: (
@@ -76,10 +79,10 @@ export function buildProRoadCyclist(leanGroup: THREE.Group): CyclistRigHandle {
   torsoPivot.add(torsoMesh);
 
   // Head
-  const headPivot = new THREE.Group();
-  headPivot.position.set(0, 0.535, 0);
-  torsoPivot.add(headPivot);
-  buildCyclistHead(headPivot, trimMat, skinMat);
+  const neckPivot = new THREE.Group();
+  neckPivot.position.copy(NECK_BASE);
+  torsoPivot.add(neckPivot);
+  const headPivot = buildCyclistHead(neckPivot, trimMat, skinMat);
 
   // Limbs
   const upperArmLen = ARM.UPPER;
@@ -91,7 +94,7 @@ export function buildProRoadCyclist(leanGroup: THREE.Group): CyclistRigHandle {
     side,
     ...createArm(armMat, riderGroup),
     hand: createGrippingHand(side, trimMat, skinMat),
-    shoulderLocal: new THREE.Vector3(side * 0.142, 0.414, 0.01),
+    shoulderLocal: new THREE.Vector3(side * 0.142, 0.414, 0.02),
   });
   const buildLeg = (side: -1 | 1) => ({
     side,
@@ -129,8 +132,8 @@ export function buildProRoadCyclist(leanGroup: THREE.Group): CyclistRigHandle {
     seated: {
       pelvisY: 0.995,
       pelvisZ: 0.275,
-      torsoPitch: -1.03,
-      headWorldPitch: 0.08,
+      torsoPitch: -1.1,
+      headWorldPitch: -0.2,
       handY: hoodWorldY,
       handZ: hoodWorldZ,
       handX: TCR_GEO.BAR_HALF_WIDTH,
@@ -144,7 +147,7 @@ export function buildProRoadCyclist(leanGroup: THREE.Group): CyclistRigHandle {
       pelvisY: 1.018,
       pelvisZ: 0.115,
       torsoPitch: -0.98,
-      headWorldPitch: 0.06,
+      headWorldPitch: -0.12,
       handY: hoodWorldY + 0.012,
       handZ: hoodWorldZ,
       handX: TCR_GEO.BAR_HALF_WIDTH + 0.005,
@@ -158,7 +161,7 @@ export function buildProRoadCyclist(leanGroup: THREE.Group): CyclistRigHandle {
       pelvisY: 0.985,
       pelvisZ: 0.285,
       torsoPitch: -1.24,
-      headWorldPitch: 0.02,
+      headWorldPitch: -0.16,
       handY: dropWorldY,
       handZ: dropWorldZ,
       handX: TCR_GEO.BAR_HALF_WIDTH,
@@ -172,7 +175,7 @@ export function buildProRoadCyclist(leanGroup: THREE.Group): CyclistRigHandle {
       pelvisY: 0.995,
       pelvisZ: 0.245,
       torsoPitch: -1.28,
-      headWorldPitch: 0.02,
+      headWorldPitch: -0.16,
       handY: hoodWorldY + 0.022,
       handZ: hoodWorldZ - 0.045,
       handX: 0.06,
@@ -186,7 +189,7 @@ export function buildProRoadCyclist(leanGroup: THREE.Group): CyclistRigHandle {
       pelvisY: 0.815,
       pelvisZ: 0.035,
       torsoPitch: -1.22,
-      headWorldPitch: 0.02,
+      headWorldPitch: -0.14,
       handY: hoodWorldY - 0.01,
       handZ: hoodWorldZ + 0.075,
       handX: 0.105,
@@ -200,7 +203,7 @@ export function buildProRoadCyclist(leanGroup: THREE.Group): CyclistRigHandle {
       pelvisY: 0.965,
       pelvisZ: 0.275,
       torsoPitch: -1.5,
-      headWorldPitch: 0.05,
+      headWorldPitch: -0.08,
       handY: hoodWorldY,
       handZ: hoodWorldZ,
       handX: TCR_GEO.BAR_HALF_WIDTH - 0.01,
@@ -259,6 +262,8 @@ export function buildProRoadCyclist(leanGroup: THREE.Group): CyclistRigHandle {
   const worldZ = new THREE.Vector3(0, 0, 1);
   // Hands and feet stay on the bike while the rider group rocks, so their targets rotate back
   let counterRock = 0;
+  const headEuler = new THREE.Euler(0, 0, 0, 'YXZ');
+  const headTurn = new THREE.Quaternion();
   const frameState = { forceCoast: false, rockAmp: 0 };
   const armHingeX = new THREE.Vector3();
 
@@ -410,7 +415,14 @@ export function buildProRoadCyclist(leanGroup: THREE.Group): CyclistRigHandle {
       torsoPivot.rotation.x = curPose.torsoPitch + bob;
       torsoPivot.rotation.y = steerYaw * SHOULDER_FOLLOW;
       torsoPivot.rotation.z = activePedaling ? Math.sin(crankAngle) * 0.036 : 0;
-      headPivot.rotation.x = -torsoPivot.rotation.x + curPose.headWorldPitch;
+      neckPivot.rotation.x = torsoPivot.rotation.x * (NECK_LEAN - 1);
+      // Level the head whatever the torso does, looking into the turn
+      headEuler.set(curPose.headWorldPitch, steerYaw * SHOULDER_FOLLOW, 0);
+      headPivot.quaternion
+        .copy(torsoPivot.quaternion)
+        .multiply(neckPivot.quaternion)
+        .invert()
+        .multiply(headTurn.setFromEuler(headEuler));
 
       solveLegIK(rightLegRig, crankAngle, curPose.legsExtend);
       solveLegIK(leftLegRig, crankAngle + Math.PI, curPose.legsExtend);

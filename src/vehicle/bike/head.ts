@@ -1,80 +1,22 @@
 import * as THREE from 'three';
 import { mergeGeometries } from 'three/examples/jsm/utils/BufferGeometryUtils.js';
+import { createEyes, createHeadSurface } from './face';
 import { createHelmet } from './helmet';
-import { createFaceTexture, FACE_HALF_SPAN } from './riderKit';
-import { bell } from './riderLoft';
+import { createFaceBumpTexture, createFaceTexture } from './faceTexture';
 
-/** Head centre relative to the neck pivot. */
-const HEAD_CENTRE = new THREE.Vector3(0, 0.108, -0.016);
+/** Distance from the neck joint in the collar to the joint under the skull. */
+const NECK_LENGTH = 0.074;
+/** Head centre relative to the skull joint, which sits low and behind the jaw. */
+const HEAD_CENTRE = new THREE.Vector3(0, 0.062, -0.024);
 
-/**
- * Maps a unit direction onto the young, lean face. p / q are the direction's x / y,
- * so features stay in the flat front layout used by the face texture.
- */
-function sculptHead(dir: THREE.Vector3, out: THREE.Vector3): THREE.Vector3 {
-  const p = Math.abs(dir.x);
-  const q = dir.y;
-  const front = THREE.MathUtils.smoothstep(-dir.z, 0, 0.45);
-
-  let x = dir.x * 0.079;
-  let y = q * 0.1;
-  let z = dir.z * (dir.z < 0 ? 0.088 : 0.094);
-
-  // Taper from cheekbone to chin
-  const jaw = THREE.MathUtils.clamp((-q - 0.1) / 0.9, 0, 1);
-  x *= 1 - 0.3 * Math.pow(jaw, 1.5);
-
-  const nose = THREE.MathUtils.smoothstep(-q, -0.16, 0.3) * (1 - THREE.MathUtils.smoothstep(-q, 0.32, 0.44));
-  let push = 0;
-  push += bell(p, 0, 0.1) * nose * 0.0125;
-  push += bell(p, 0, 0.12) * bell(q, -0.3, 0.09) * 0.004;
-  push += bell(p, 0.13, 0.06) * bell(q, -0.33, 0.06) * 0.004;
-  push -= bell(p, 0.4, 0.22) * bell(q, 0.0, 0.14) * 0.0035;
-  push += bell(p, 0.36, 0.28) * bell(q, 0.24, 0.1) * 0.0025;
-  push += bell(p, 0.55, 0.22) * bell(q, -0.24, 0.16) * 0.003;
-  push += bell(p, 0, 0.3) * bell(q, -0.57, 0.16) * 0.005;
-  push += bell(p, 0, 0.17) * (bell(q, -0.53, 0.035) + bell(q, -0.63, 0.04)) * 0.002;
-  push += bell(p, 0, 0.36) * bell(q, -0.86, 0.17) * 0.021;
-  z -= push * front;
-  y -= bell(p, 0, 0.36) * bell(q, -0.9, 0.16) * 0.004 * front;
-
-  return out.set(x, y, z);
-}
-
-/** Head-shaped surface, optionally grown outward by `offset(direction)` metres. */
-function createHeadSurface(
-  columns: number,
-  rows: number,
-  offset?: (dir: THREE.Vector3) => number
-): THREE.BufferGeometry {
-  const geo = new THREE.SphereGeometry(1, columns, rows);
-  const pos = geo.attributes.position as THREE.BufferAttribute;
-  const uv = geo.attributes.uv as THREE.BufferAttribute;
-  const dir = new THREE.Vector3();
-  const point = new THREE.Vector3();
-  for (let i = 0; i < pos.count; i++) {
-    dir.fromBufferAttribute(pos, i).normalize();
-    sculptHead(dir, point);
-    if (offset) point.addScaledVector(dir, offset(dir));
-    pos.setXYZ(i, point.x, point.y, point.z);
-    // Flat front projection; the canvas is seen from in front, so its right is the rider's left.
-    // The back of the head samples plain skin above the brow instead of a mirrored face.
-    const paintY = THREE.MathUtils.lerp(point.y, 0.1, THREE.MathUtils.smoothstep(dir.z, 0, 0.3));
-    uv.setXY(i, 0.5 - point.x / (2 * FACE_HALF_SPAN), 0.5 + paintY / (2 * FACE_HALF_SPAN));
-  }
-  geo.computeVertexNormals();
-  return geo;
-}
-
-/** Short black hair: above zero where hair grows, below the skin elsewhere. */
-function hairOffset(dir: THREE.Vector3): number {
+/** Short black hair: positive where hair grows, below the skin elsewhere. */
+function hairOffset(x: number, y: number, z: number): number {
   const { smoothstep } = THREE.MathUtils;
-  const forward = -dir.z;
-  const nape = smoothstep(dir.y, -0.46, -0.34) * smoothstep(-forward, 0.02, 0.12);
+  const nape = smoothstep(y, -0.046, -0.036) * smoothstep(z, 0.012, 0.022);
   const sideburn =
-    smoothstep(dir.y, -0.2, -0.08) * smoothstep(-forward, -0.36, -0.24) * smoothstep(Math.abs(dir.x), 0.7, 0.8);
+    smoothstep(y, -0.018, -0.008) * smoothstep(z, -0.03, -0.022) * smoothstep(Math.abs(x), 0.05, 0.06);
   // Ragged fringe showing just under the helmet
-  const fringe = smoothstep(dir.y + 0.035 * Math.sin(dir.x * 21), 0.4, 0.46);
+  const fringe = smoothstep(y + 0.0035 * Math.sin(x * 260), 0.037, 0.043);
   return THREE.MathUtils.lerp(-0.006, 0.005, Math.max(nape, sideburn, fringe));
 }
 
@@ -91,21 +33,24 @@ function createEar(side: -1 | 1): THREE.BufferGeometry {
   ear.rotateY(Math.PI / 2);
   if (side < 0) ear.rotateZ(0.12);
   else ear.rotateZ(-0.12);
-  return ear.translate(side * 0.081, -0.008, 0.008);
+  return ear.translate(side * 0.078, -0.006, 0.01);
 }
 
-/** Rounded base centred on the pivot, so the join stays inside the collar at every head angle. */
+/** Both ends are rounded about their joints, so neither join opens up at any head angle. */
 function createNeckGeometry(): THREE.BufferGeometry {
   const profile = [
-    [0.002, -0.049],
-    [0.026, -0.042],
-    [0.042, -0.026],
-    [0.0485, -0.004],
-    [0.048, 0.02],
-    [0.046, 0.05],
-    [0.05, 0.085],
+    [0.002, -0.05],
+    [0.026, -0.043],
+    [0.04, -0.026],
+    [0.046, -0.002],
+    [0.0465, 0.025],
+    [0.0475, 0.05],
+    [0.05, NECK_LENGTH],
+    [0.04, NECK_LENGTH + 0.024],
+    [0.022, NECK_LENGTH + 0.04],
+    [0.002, NECK_LENGTH + 0.046],
   ].map(([x, y]) => new THREE.Vector2(x, y));
-  return new THREE.LatheGeometry(profile, 24);
+  return new THREE.LatheGeometry(profile, 28);
 }
 
 function createStraps(): THREE.BufferGeometry {
@@ -116,46 +61,57 @@ function createStraps(): THREE.BufferGeometry {
   };
   for (const side of [-1, 1]) {
     strap([
-      [side * 0.086, 0.03, -0.022],
-      [side * 0.08, -0.012, -0.018],
-      [side * 0.069, -0.046, -0.016],
-      [side * 0.053, -0.079, -0.018],
-      [side * 0.028, -0.101, -0.026],
-      [0, -0.107, -0.034],
+      [side * 0.084, 0.032, -0.026],
+      [side * 0.079, -0.012, -0.018],
+      [side * 0.071, -0.046, -0.014],
+      [side * 0.052, -0.076, -0.022],
+      [side * 0.026, -0.092, -0.034],
+      [0, -0.096, -0.04],
     ]);
     strap([
-      [side * 0.09, 0.015, 0.036],
-      [side * 0.083, -0.024, 0.02],
-      [side * 0.069, -0.046, -0.016],
+      [side * 0.088, 0.018, 0.038],
+      [side * 0.082, -0.022, 0.022],
+      [side * 0.071, -0.046, -0.014],
     ]);
   }
-  parts.push(new THREE.BoxGeometry(0.018, 0.007, 0.012).translate(0.012, -0.106, -0.033));
+  parts.push(new THREE.BoxGeometry(0.018, 0.007, 0.012).translate(0.012, -0.095, -0.039));
   return mergeGeometries(parts.map((g) => g.toNonIndexed()));
 }
 
-/** Builds face, hair, ears, neck, straps and helmet under `headPivot` (origin at the neck base). */
+/**
+ * Builds the neck under `neckPivot` (origin inside the collar) and the head on top of it.
+ * Returns the skull joint, which turns the head independently of the neck.
+ */
 export function buildCyclistHead(
-  headPivot: THREE.Group,
+  neckPivot: THREE.Group,
   trimMat: THREE.Material,
   skinMat: THREE.Material
-): void {
+): THREE.Group {
   const neck = new THREE.Mesh(createNeckGeometry(), skinMat);
   neck.castShadow = true;
   neck.receiveShadow = true;
-  headPivot.add(neck);
+
+  const headPivot = new THREE.Group();
+  headPivot.position.set(0, NECK_LENGTH, 0);
+  neckPivot.add(neck, headPivot);
 
   const head = new THREE.Group();
   head.position.copy(HEAD_CENTRE);
   headPivot.add(head);
 
-  const faceMat = new THREE.MeshStandardMaterial({ map: createFaceTexture(), roughness: 0.6 });
-  const face = new THREE.Mesh(createHeadSurface(112, 80), faceMat);
+  const faceMat = new THREE.MeshStandardMaterial({
+    map: createFaceTexture(),
+    bumpMap: createFaceBumpTexture(),
+    bumpScale: 0.6,
+    roughness: 0.52,
+  });
+  const face = new THREE.Mesh(createHeadSurface(6, 112), faceMat);
   face.name = 'riderFace';
   face.castShadow = true;
   face.receiveShadow = true;
 
-  const hairMat = new THREE.MeshStandardMaterial({ color: 0x15110f, roughness: 0.8 });
-  const hair = new THREE.Mesh(createHeadSurface(72, 48, hairOffset), hairMat);
+  const hairMat = new THREE.MeshStandardMaterial({ color: 0x20150f, roughness: 0.8 });
+  const hair = new THREE.Mesh(createHeadSurface(4, 72, hairOffset), hairMat);
 
   const ears = new THREE.Mesh(mergeGeometries([createEar(-1), createEar(1)]), skinMat);
   const straps = new THREE.Mesh(createStraps(), trimMat);
@@ -164,5 +120,6 @@ export function buildCyclistHead(
   helmet.position.set(0, 0.039, 0.006);
   helmet.rotation.x = -0.05;
 
-  head.add(face, hair, ears, straps, helmet);
+  head.add(face, createEyes(faceMat), hair, ears, straps, helmet);
+  return headPivot;
 }

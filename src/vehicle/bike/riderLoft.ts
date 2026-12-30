@@ -14,20 +14,30 @@ export interface Ring {
 /**
  * Skins a closed surface over rings listed from high Y to low Y.
  * u runs 0 (front) -> 0.25 (+X) -> 0.5 (back) -> 0.75 (-X) -> 1 (front).
+ * `frontBias` (0..1) packs more segments toward the front; `shape` may move each point.
  */
-export function loftRings(rings: readonly Ring[], segments: number): THREE.BufferGeometry {
+export function loftRings(
+  rings: readonly Ring[],
+  segments: number,
+  frontBias = 0,
+  shape?: (point: THREE.Vector3) => void
+): THREE.BufferGeometry {
+  const point = new THREE.Vector3();
   const positions: number[] = [];
   const uvs: number[] = [];
   const indices: number[] = [];
   for (const ring of rings) {
     for (let s = 0; s <= segments; s++) {
       const u = s / segments;
-      const c = Math.cos(u * Math.PI * 2);
-      positions.push(
-        Math.sin(u * Math.PI * 2) * ring.rx + (ring.cx ?? 0),
+      const angle = u * Math.PI * 2 - frontBias * Math.sin(u * Math.PI * 2);
+      const c = Math.cos(angle);
+      point.set(
+        Math.sin(angle) * ring.rx + (ring.cx ?? 0),
         ring.y,
         -c * (c > 0 ? ring.front : ring.back) + (ring.cz ?? 0)
       );
+      shape?.(point);
+      positions.push(point.x, point.y, point.z);
       uvs.push(u, ring.v);
     }
   }
