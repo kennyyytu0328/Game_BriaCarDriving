@@ -58,7 +58,7 @@ export class CarVisualController {
     new THREE.Vector3(-MGHS_WHEEL.x, 0.08, MGHS_WHEEL.rearZ),
     new THREE.Vector3(MGHS_WHEEL.x, 0.08, MGHS_WHEEL.rearZ),
   ];
-  private readonly bikeRearWheelOffset = new THREE.Vector3(0, 0.06, 0.53);
+  private readonly bikeRearWheelOffset = new THREE.Vector3(0, 0.06, 0.49);
   private readonly scooterRearWheelOffset = new THREE.Vector3(0, 0.07, 0.66);
 
   // Smoke / dust particle pool (world space)
@@ -211,7 +211,7 @@ export class CarVisualController {
     if (this.activeVehicle === 'bike') {
       this.isBikeAltTheme = isAlt;
       this.bikeRig.setThemeColor(this.isBikeAltTheme);
-      return this.isBikeAltTheme ? 'GIANT 白紅車隊版' : 'GIANT 消光黑金隊版';
+      return this.isBikeAltTheme ? 'GIANT TCR 消光碳纖黑・膚邊胎' : 'GIANT TCR 冰川藍灰金屬漆';
     }
     if (this.activeVehicle === 'mghs') {
       this.isMgHsWhite = isAlt;

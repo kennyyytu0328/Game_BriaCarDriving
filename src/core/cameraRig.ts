@@ -23,6 +23,8 @@ export class CameraRig {
   private readonly desiredLook = new THREE.Vector3();
   private readonly showroomPos = new THREE.Vector3();
   private readonly showroomLook = new THREE.Vector3();
+  private readonly showroomDir = new THREE.Vector3();
+  private readonly showroomScreenRight = new THREE.Vector3();
   private readonly finalPos = new THREE.Vector3();
   private readonly finalLook = new THREE.Vector3();
   private readonly upVec = new THREE.Vector3(0, 1, 0);
@@ -210,10 +212,7 @@ export class CameraRig {
     const sinA = Math.sin(this.showroomAngle);
     const cosA = Math.cos(this.showroomAngle);
 
-    // Offset look target slightly to the left on desktop widescreen so the hero car frames cleanly on the right;
-    // on portrait phones shift look slightly down so the car sits centered in the open window above the bottom sheet.
-    const frameShiftRight = portrait > 0.3 ? 0 : -0.65;
-    const lookY = THREE.MathUtils.lerp(0.85, 0.92, this.bikeCameraBlend) - portrait * 0.65;
+    const lookY = THREE.MathUtils.lerp(0.85, 0.78, this.bikeCameraBlend) - portrait * 0.65;
 
     this.showroomPos
       .copy(state.position)
@@ -223,8 +222,16 @@ export class CameraRig {
 
     this.showroomLook
       .copy(state.position)
-      .addScaledVector(this.smoothedUp, lookY)
-      .addScaledVector(this.smoothedRight, frameShiftRight);
+      .addScaledVector(this.smoothedUp, lookY);
+
+    // On widescreen desktop, offset look target along the camera's OWN screen-left vector
+    // so the hero car/bike stays framed cleanly in the open right half throughout the entire 360° orbit!
+    if (portrait < 0.35) {
+      this.showroomDir.subVectors(this.showroomLook, this.showroomPos).normalize();
+      this.showroomScreenRight.crossVectors(this.showroomDir, this.worldUp).normalize();
+      const shiftLeft = THREE.MathUtils.lerp(1.15, 0.72, this.bikeCameraBlend) * (1 - portrait / 0.35);
+      this.showroomLook.addScaledVector(this.showroomScreenRight, -shiftLeft);
+    }
   }
 
   private applyRigTransform(state: CarState): void {
