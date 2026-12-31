@@ -85,7 +85,8 @@ export function buildProRoadCyclist(leanGroup: THREE.Group): CyclistRigHandle {
   const neckPivot = new THREE.Group();
   neckPivot.position.copy(NECK_BASE);
   torsoPivot.add(neckPivot);
-  const headPivot = buildCyclistHead(neckPivot, trimMat, skinMat);
+  const headRig = buildCyclistHead(neckPivot, trimMat, skinMat);
+  const { headPivot } = headRig;
 
   // Limbs
   const upperArmLen = ARM.UPPER;
@@ -269,6 +270,7 @@ export function buildProRoadCyclist(leanGroup: THREE.Group): CyclistRigHandle {
   const headTurn = new THREE.Quaternion();
   const frameState = { forceCoast: false, rockAmp: 0 };
   const armHingeX = new THREE.Vector3();
+  let idleTime = 0;
 
   function solveArmIK(
     arm: typeof leftArmRig,
@@ -400,9 +402,10 @@ export function buildProRoadCyclist(leanGroup: THREE.Group): CyclistRigHandle {
       jerseyMat.map = createJerseyTexture(kit);
       armMat.map = createArmTexture(kit);
     },
-    update(dt, _speed, steerYaw, crankAngle, activePedaling, rockAngle, pose) {
+    update(dt, speed, steerYaw, crankAngle, activePedaling, rockAngle, pose) {
       const targetPose = POSE_TABLE[pose];
       const poseLerp = 1 - Math.exp(-7.5 * dt);
+      idleTime += Math.min(dt, 0.1);
 
       curPose.pelvisY += (targetPose.pelvisY - curPose.pelvisY) * poseLerp;
       curPose.pelvisZ += (targetPose.pelvisZ - curPose.pelvisZ) * poseLerp;
@@ -425,13 +428,23 @@ export function buildProRoadCyclist(leanGroup: THREE.Group): CyclistRigHandle {
       torsoPivot.rotation.y = steerYaw * SHOULDER_FOLLOW;
       torsoPivot.rotation.z = activePedaling ? Math.sin(crankAngle) * 0.036 : 0;
       neckPivot.rotation.x = torsoPivot.rotation.x * (NECK_LEAN - 1);
-      // Level the head whatever the torso does, looking into the turn
-      headEuler.set(curPose.headWorldPitch, steerYaw * SHOULDER_FOLLOW, 0);
+      // Level the head whatever the torso does, looking into the turn with subtle living micro-motion
+      const calm = 1 - THREE.MathUtils.clamp(speed / 12, 0, 1);
+      const microPitch = Math.sin(idleTime * 1.45) * 0.016 * calm;
+      const microYaw = Math.sin(idleTime * 0.72 + 0.9) * 0.032 * calm;
+      const microRoll = Math.sin(idleTime * 0.58 + 2.1) * 0.015 * calm;
+      headEuler.set(
+        curPose.headWorldPitch + microPitch,
+        steerYaw * SHOULDER_FOLLOW + microYaw,
+        microRoll
+      );
       headPivot.quaternion
         .copy(torsoPivot.quaternion)
         .multiply(neckPivot.quaternion)
         .invert()
         .multiply(headTurn.setFromEuler(headEuler));
+
+      headRig.updateExpression(dt, speed, steerYaw, activePedaling, pose);
 
       solveLegIK(rightLegRig, crankAngle, curPose.legsExtend);
       solveLegIK(leftLegRig, crankAngle + Math.PI, curPose.legsExtend);
